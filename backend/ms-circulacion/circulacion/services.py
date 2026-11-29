@@ -1,10 +1,12 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
 
 from circulacion.clients import obtener_ejemplar, obtener_usuario
 from circulacion.models import Prestamo
+from circulacion.models import Sancion
 
 
 class RecursoNoDisponible(Exception):
@@ -21,4 +23,20 @@ def registrar_prestamo(*, usuario_id, ejemplar_id):
         raise RecursoNoDisponible("El ejemplar no está disponible.")
     hoy = timezone.localdate()
     return Prestamo.objects.create(usuario_id=usuario_id, ejemplar_id=ejemplar_id, fecha_prestamo=hoy, fecha_limite=hoy + timedelta(days=30))
+
+
+@transaction.atomic
+def registrar_devolucion(prestamo_id):
+    prestamo = Prestamo.objects.select_for_update().filter(prestamo_id=prestamo_id).first()
+    if prestamo is None:
+        raise RecursoNoDisponible("Préstamo no encontrado.")
+    if prestamo.fecha_devolucion is not None:
+        raise RecursoNoDisponible("El préstamo ya fue devuelto.")
+    hoy = timezone.localdate()
+    prestamo.fecha_devolucion = hoy
+    prestamo.save(update_fields=["fecha_devolucion"])
+    retraso = max((hoy - prestamo.fecha_limite).days, 0)
+    if retraso:
+        Sancion.objects.create(prestamo=prestamo, tipo="ECONOMICA", monto=Decimal(retraso * 5))
+    return prestamo
 
