@@ -315,3 +315,4 @@ volumes:
   identidad_mysql_data:
   catalogo_mysql_data:
   circulacion_mysql_data:
+

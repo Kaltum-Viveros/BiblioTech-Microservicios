@@ -1,3 +1,4 @@
-"""Rutas de negocio e internas del microservicio de Circulación (pendientes)."""
+from django.urls import path
+from circulacion.views import PrestamosView
 
-urlpatterns = []
+urlpatterns = [path("prestamos/", PrestamosView.as_view(), name="prestamos")]

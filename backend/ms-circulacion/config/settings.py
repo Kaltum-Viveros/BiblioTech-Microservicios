@@ -74,6 +74,10 @@ CATALOGO_HTTP_TIMEOUT_SECONDS = float(
     os.getenv("CATALOGO_HTTP_TIMEOUT_SECONDS", "3")
 )
 
+# Inventario es una dependencia HTTP interna, sin acceso a su base de datos.
+INVENTARIO_INTERNAL_BASE_URL = os.getenv("INVENTARIO_INTERNAL_BASE_URL", "http://ms-inventario:8000")
+INVENTARIO_INTERNAL_API_KEY = os.getenv("INVENTARIO_INTERNAL_API_KEY", "")
+
 # Clave interna propia de Circulación para consumidores autorizados (Identidad y Catálogo).
 CIRCULACION_INTERNAL_API_KEY = os.getenv("CIRCULACION_INTERNAL_API_KEY", "")
 
@@ -84,3 +88,4 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+
