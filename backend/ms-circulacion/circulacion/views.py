@@ -4,7 +4,7 @@ from rest_framework.views import APIView
 
 from circulacion.clients import ServicioRemotoNoDisponible
 from circulacion.serializers import PrestamoRegistroSerializer, PrestamoSerializer
-from circulacion.services import RecursoNoDisponible, registrar_prestamo, registrar_devolucion
+from circulacion.services import RecursoNoDisponible, registrar_prestamo, registrar_devolucion, registrar_pago, sanciones_personales
 
 
 class PrestamosView(APIView):
@@ -27,4 +27,17 @@ class DevolucionView(APIView):
         except RecursoNoDisponible as error:
             return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
         return Response(PrestamoSerializer(prestamo).data)
+
+
+class SancionPagoView(APIView):
+    def post(self, request, sancion_id):
+        try: sancion = registrar_pago(sancion_id)
+        except RecursoNoDisponible as error: return Response({"detail": str(error)}, status=409)
+        return Response({"sancion_id": sancion.sancion_id, "fecha_pago": sancion.fecha_pago})
+
+
+class MisSancionesView(APIView):
+    def get(self, request, usuario_id):
+        datos = [{"sancion_id": s.sancion_id, "tipo": s.tipo, "monto": s.monto, "fecha_pago": s.fecha_pago} for s in sanciones_personales(usuario_id)]
+        return Response(datos)
 

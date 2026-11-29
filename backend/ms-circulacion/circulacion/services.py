@@ -40,3 +40,24 @@ def registrar_devolucion(prestamo_id):
         Sancion.objects.create(prestamo=prestamo, tipo="ECONOMICA", monto=Decimal(retraso * 5))
     return prestamo
 
+
+@transaction.atomic
+def registrar_pago(sancion_id):
+    sancion = Sancion.objects.filter(sancion_id=sancion_id, tipo="ECONOMICA").first()
+    if sancion is None or sancion.fecha_pago is not None:
+        raise RecursoNoDisponible("La sanción no admite pago.")
+    sancion.fecha_pago = timezone.localdate()
+    sancion.save(update_fields=["fecha_pago"])
+    return sancion
+
+
+def sanciones_personales(usuario_id):
+    return Sancion.objects.filter(prestamo__usuario_id=usuario_id).select_related("prestamo").order_by("-sancion_id")
+
+
+@transaction.atomic
+def aplicar_bloqueos():
+    hoy = timezone.localdate()
+    for prestamo in Prestamo.objects.select_for_update().filter(fecha_devolucion__isnull=True, fecha_limite__lt=hoy - timedelta(days=30)):
+        Sancion.objects.get_or_create(prestamo=prestamo, tipo="BLOQUEO", defaults={"fecha_inicio_bloqueo": hoy, "fecha_fin_bloqueo": hoy + timedelta(days=29)})
+
