@@ -216,3 +216,21 @@ Instrucciones para aplicarlo desde Git Bash, verificar Nginx y probar el
 comportamiento de Angular: `Documentacion/API/ms_catalogo_gateway.md`.
 Una consulta de libros puede responder `503` hasta que Circulación implemente
 el endpoint de existencias; esto no afecta al enrutamiento.
+
+## Verificación y evidencia de integración (3.4 — CATA09)
+
+Además de las 93 pruebas de Django y las 14 del configurador Nginx,
+`python scripts/test_verificar_catalogo_3_4.py` prueba en aislamiento el
+verificador HTTP (29 tests). Para recorrer el gateway, la API interna y las
+rutas protegidas **sin modificar datos**, usar:
+
+```bash
+docker compose exec -T ms-catalogo \
+  python scripts/verificar_catalogo_3_4.py
+```
+
+La herramienta registra `APROBADO`, `FALLIDO` o `PENDIENTE`: no convierte
+una dependencia inactiva en una prueba exitosa. Requiere tokens **reales** de
+Identidad para completar los roles y una Circulación operativa con ejemplares
+para verificar existencias. Documentación, comandos para pasar tokens por
+stdin sin mostrarlos y matriz de cierre: `Documentacion/Pruebas/ms_catalogo_3_4.md`.
