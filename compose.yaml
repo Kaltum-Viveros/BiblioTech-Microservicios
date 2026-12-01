@@ -163,6 +163,89 @@ services:
       start_period: 20s
 
   # ==========================================
+  # BASE DE DATOS DEL MICROSERVICIO CIRCULACION
+  # ==========================================
+  db-circulacion:
+    image: mysql:8.4
+    restart: unless-stopped
+
+    environment:
+      MYSQL_DATABASE: ${CIRCULACION_DB_NAME:?Configura CIRCULACION_DB_NAME}
+      MYSQL_USER: ${CIRCULACION_DB_USER:?Configura CIRCULACION_DB_USER}
+      MYSQL_PASSWORD: ${CIRCULACION_DB_PASSWORD:?Configura CIRCULACION_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${CIRCULACION_DB_ROOT_PASSWORD:?Configura CIRCULACION_DB_ROOT_PASSWORD}
+
+    volumes:
+      - circulacion_mysql_data:/var/lib/mysql
+
+    networks:
+      - datos_circulacion
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql --protocol=socket -uroot -Nse "SELECT 1" >/dev/null 2>&1'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ==========================================
+  # MICROSERVICIO DE CIRCULACION - DJANGO REST
+  # ==========================================
+  ms-circulacion:
+    build:
+      context: ./backend/ms-circulacion
+
+    restart: unless-stopped
+
+    environment:
+      CIRCULACION_DB_HOST: db-circulacion
+      CIRCULACION_DB_PORT: "3306"
+      CIRCULACION_DB_NAME: ${CIRCULACION_DB_NAME:?Configura CIRCULACION_DB_NAME}
+      CIRCULACION_DB_USER: ${CIRCULACION_DB_USER:?Configura CIRCULACION_DB_USER}
+      CIRCULACION_DB_PASSWORD: ${CIRCULACION_DB_PASSWORD:?Configura CIRCULACION_DB_PASSWORD}
+      CIRCULACION_DJANGO_SECRET_KEY: ${CIRCULACION_DJANGO_SECRET_KEY:?Configura CIRCULACION_DJANGO_SECRET_KEY}
+      CIRCULACION_INTERNAL_API_KEY: ${CIRCULACION_INTERNAL_API_KEY:?Configura CIRCULACION_INTERNAL_API_KEY}
+      IDENTIDAD_INTERNAL_BASE_URL: http://ms-identidad:8000
+      IDENTIDAD_INTERNAL_API_KEY: ${IDENTIDAD_INTERNAL_API_KEY:-}
+      IDENTIDAD_HTTP_TIMEOUT_SECONDS: "3"
+      CATALOGO_INTERNAL_BASE_URL: http://ms-catalogo:8000
+      CATALOGO_INTERNAL_API_KEY: ${CATALOGO_INTERNAL_API_KEY:-}
+      CATALOGO_HTTP_TIMEOUT_SECONDS: "3"
+      DJANGO_TIME_ZONE: ${DJANGO_TIME_ZONE:-America/Mexico_City}
+      DJANGO_DEBUG: "1"
+
+    volumes:
+      - ./backend/ms-circulacion:/app
+
+    ports:
+      - "127.0.0.1:18083:8000"
+
+    # Sin dependencia de ms-identidad ni ms-catalogo al arrancar para evitar dependencias circulares.
+    depends_on:
+      db-circulacion:
+        condition: service_healthy
+
+    networks:
+      - api
+      - datos_circulacion
+
+    command: >
+      python manage.py runserver 0.0.0.0:8000 --noreload
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready/', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ==========================================
   # API GATEWAY
   # ==========================================
   api_gateway:
@@ -221,10 +304,14 @@ networks:
   datos_catalogo:
     internal: true
 
+  datos_circulacion:
+    internal: true
+
 
 # ==========================================
-# VOLUMEN PERSISTENTE DE IDENTIDAD
+# VOLUMENES PERSISTENTES
 # ==========================================
 volumes:
   identidad_mysql_data:
   catalogo_mysql_data:
+  circulacion_mysql_data:
