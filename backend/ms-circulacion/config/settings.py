@@ -83,7 +83,7 @@ CIRCULACION_INTERNAL_API_KEY = os.getenv("CIRCULACION_INTERNAL_API_KEY", "")
 
 # Sin autenticación ni rutas de negocio implementadas todavía; falla cerrado por defecto.
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["circulacion.authentication.CirculacionTokenAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
