@@ -3,6 +3,7 @@ from django.db import models
 class Prestamo(models.Model):
     prestamo_id = models.AutoField(primary_key=True)
     ejemplar_id = models.PositiveIntegerField(db_index=True)
+    ejemplar_activo_id = models.PositiveIntegerField(null=True, unique=True)
     usuario_id = models.PositiveIntegerField(db_index=True)
     fecha_prestamo = models.DateField()
     fecha_limite = models.DateField()
