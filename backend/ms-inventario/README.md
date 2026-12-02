@@ -2,14 +2,93 @@
 
 Inventario es propietario de los ejemplares físicos (`Ejemplar`), almacenados en su propia base de datos `db_inventario`. No comparte tablas ni llaves foráneas con Catálogo, Identidad ni Circulación.
 
-## Estado actual (Issue #16)
+## Estado actual (Issue #16 y #17)
 
-- Modelo implementado: `inventario.Ejemplar` (`ejemplar_id`, `libro_id` lógico positivo, `codigo_inventario` único de hasta 15 caracteres, `estado` físico en `ACTIVO`, `MANTENIMIENTO`, `BAJA`).
-- Comando de carga de demostración implementado: `python manage.py seed_inventario_demo`.
-- Endpoints activos de infraestructura:
-  - `GET /health/live/`
-  - `GET /health/ready/`
-- Pendiente de bloques posteriores: administración pública de ejemplares, cálculo de disponibilidad y contratos REST internos/públicos.
+- **Modelo implementado:** `inventario.Ejemplar` (`ejemplar_id`, `libro_id` lógico positivo, `codigo_inventario` único de hasta 15 caracteres, `estado` físico en `ACTIVO`, `MANTENIMIENTO`, `BAJA`).
+- **Seguridad:** autenticación Bearer opaca delegada en `ms-identidad` (`InventarioTokenAuthentication`), permiso administrativo `IsBibliotecario` y permiso interno `IsInventarioInternalService` (`X-Internal-Service-Key`).
+- **Infraestructura de salud:** `GET /health/live/` y `GET /health/ready/`.
+- **Puerto local de depuración:** `http://127.0.0.1:18084` (Nginx aún no enruta `/api/ejemplares/`).
+
+## Administración de ejemplares (bloque independiente de Circulación)
+
+Todas las rutas administrativas exigen:
+- `Authorization: Bearer <token>` validado remotamente contra `ms-identidad`.
+- Rol `bibliotecario` (`HTTP 401` sin token o con token inválido/revocado; `HTTP 403` para `estudiante` o `docente`; `HTTP 503` si Identidad o Catálogo no están disponibles).
+
+| Método | Ruta | Estado actual | Permisos |
+|---|---|---|---|
+| `GET` | `/api/ejemplares/` | Operativo (consulta lote de libros en Catálogo) | `IsAuthenticated`, `IsBibliotecario` |
+| `POST` | `/api/ejemplares/` | Operativo (valida existencia real del libro en Catálogo) | `IsAuthenticated`, `IsBibliotecario` |
+| `GET` | `/api/ejemplares/{ejemplar_id}/` | Operativo (enriquece `libro` vía Catálogo) | `IsAuthenticated`, `IsBibliotecario` |
+| `PATCH` | `/api/ejemplares/{ejemplar_id}/` | **Parcial:** permite reactivar (`MANTENIMIENTO`/`BAJA` → `ACTIVO`) y confirmar el mismo estado actual (`200`); transiciones hacia `MANTENIMIENTO` o `BAJA` bloqueadas con `HTTP 503` hasta integrar Circulación | `IsAuthenticated`, `IsBibliotecario` |
+| `DELETE` | `/api/ejemplares/{ejemplar_id}/` | No implementado (`HTTP 405 Method Not Allowed`) | — |
+
+### Filtros y paginación en `GET /api/ejemplares/`
+
+- `libro_id` (entero positivo)
+- `estado` (`ACTIVO`, `MANTENIMIENTO`, `BAJA`)
+- `codigo_inventario` (coincidencia parcial insensible a mayúsculas)
+- `page` (predeterminado `1`), `page_size` (predeterminado `10`, máximo `100`)
+
+### Ejemplo de listado (`GET /api/ejemplares/?libro_id=1`)
+
+```json
+{
+  "count": 4,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "ejemplar_id": 1,
+      "libro_id": 1,
+      "libro": {
+        "libro_id": 1,
+        "titulo": "Arquitectura de software: fundamentos",
+        "isbn": "9780000000019"
+      },
+      "codigo_inventario": "CATDEMO01-1",
+      "estado": "ACTIVO"
+    }
+  ]
+}
+```
+
+### Ejemplo de registro (`POST /api/ejemplares/`)
+
+Solicitud:
+```json
+{
+  "libro_id": 1,
+  "codigo_inventario": "CAS-003"
+}
+```
+
+Respuesta (`HTTP 201 Created`, asigna `ACTIVO` por defecto si se omite `estado`):
+```json
+{
+  "ejemplar_id": 25,
+  "libro_id": 1,
+  "libro": {
+    "libro_id": 1,
+    "titulo": "Arquitectura de software: fundamentos",
+    "isbn": "9780000000019"
+  },
+  "codigo_inventario": "CAS-003",
+  "estado": "ACTIVO"
+}
+```
+
+### Dependencias de Catálogo
+
+- `POST /api/ejemplares/` valida existencia real del libro mediante `GET /api/internal/libros/{libro_id}/` (`404` de Catálogo → `HTTP 400`; fallo o timeout → `HTTP 503` sin crear registros).
+- `GET /api/ejemplares/` resuelve los metadatos bibliográficos de toda la página en una sola llamada por lote mediante `POST /api/internal/libros/resolver/`.
+
+### Operaciones bloqueadas por contratos pendientes de Circulación
+
+1. **`PATCH /api/ejemplares/{ejemplar_id}/` hacia `MANTENIMIENTO` o `BAJA`:** bloqueado de forma segura devolviendo **`HTTP 503`** porque **RN-04** exige comprobar en `ms-circulacion` que el ejemplar no tenga un préstamo activo en curso.
+2. **Eliminación física de ejemplares:** prohibida por **RN-04** / **RN-20** (`DELETE` responde `HTTP 405`; incluso en capa de servicios `eliminar_ejemplar` rechaza la operación con `503` mientras no exista consulta de historial en Circulación).
+3. **Sustitución de `libro_id` o `codigo_inventario` vía `PATCH`:** rechazada con `HTTP 400` por contrato (`EjemplarCambioEstadoSerializer` admite únicamente `estado`).
+4. **Cálculo de disponibilidad real y existencias por libro:** pendiente hasta integrar la consulta de préstamos activos desde `ms-circulacion`; nunca se asume que `estado="ACTIVO"` equivale a disponible para préstamo.
 
 ## Datos de demostración (`seed_inventario_demo`)
 
@@ -39,34 +118,16 @@ Inventario es propietario de los ejemplares físicos (`Ejemplar`), almacenados e
      | docker compose exec -T ms-inventario python manage.py seed_inventario_demo --catalogo-manifest -
    ```
 
-### Estrategia de resolución de libros
-
-El contrato REST interno existente de Catálogo (`POST /api/internal/libros/resolver/`) resuelve referencias por `libro_id` numérico, no por ISBN. Para preservar el desacoplamiento sin acceder a `db_catalogo` ni modificar `ms-catalogo`:
-
-1. El propio servicio `ms-catalogo` genera un manifiesto JSON de solo lectura con sus pares reales `libro_id` e `isbn` (sin asumir IDs consecutivos ni iniciados en `1`).
-2. `seed_inventario_demo` recibe el manifiesto explícitamente mediante `--catalogo-manifest <ruta | ->`, valida que estén presentes los 15 ISBN deterministas del catálogo demo y consulta `POST /api/internal/libros/resolver/` con `X-Internal-Service-Key` para confirmar que cada `libro_id` existe en Catálogo y coincide exactamente con su ISBN esperado.
-3. Si Catálogo no responde, reporta algún `libro_id` en `no_encontrados` o presenta un desajuste de ISBN, el comando aborta antes de escribir en `db_inventario`.
-
 ### Escenarios de demostración generados
 
-Reproduce los cinco perfiles por módulo `(indice - 1) % 5` del seed original aplicado a los 15 libros de `seed_catalogo_demo` (`CATDEMO{i:02d}-{j}`, máximo 11 caracteres):
-
-- **Perfil 0 (libros 1, 6, 11):** 4 ejemplares (`ACTIVO`, `ACTIVO`, `MANTENIMIENTO`, `BAJA`).
-- **Perfil 1 (libros 2, 7, 12):** 2 ejemplares (`ACTIVO`, `ACTIVO`).
-- **Perfil 2 (libros 3, 8, 13):** 1 ejemplar (`MANTENIMIENTO`).
-- **Perfil 3 (libros 4, 9, 14):** 1 ejemplar (`BAJA`).
-- **Perfil 4 (libros 5, 10, 15):** 0 ejemplares (libros sin copias físicas).
-
-Total esperado: **24 ejemplares** distribuidos en **12 libros con ejemplares** y **3 libros sin ejemplares** (`12 ACTIVO`, `6 MANTENIMIENTO`, `6 BAJA`).
-
-### Comportamiento ante registros existentes y conflictos
-
-- **Idempotencia:** utiliza `get_or_create` por `codigo_inventario`. En ejecuciones posteriores conserva los ejemplares existentes sin sobrescribir su `estado` actual.
-- **Conflictos y atomicidad:** si un código `CATDEMO...` ya existe asociado a un `libro_id` distinto al esperado, lanza `CommandError` dentro de `transaction.atomic()` y revierte toda la operación para evitar cargas parciales.
+- 24 ejemplares (`12 ACTIVO`, `6 MANTENIMIENTO`, `6 BAJA`) asociados a 12 libros con copias y 3 libros sin ejemplares (`CATDEMO{i:02d}-{j}`).
+- Idempotente vía `get_or_create` sobre `codigo_inventario`, sin sobrescribir estados existentes y con rollback atómico ante conflictos.
 
 ## Pruebas automatizadas
 
 ```bash
+docker compose exec -T ms-inventario python manage.py check
+docker compose exec -T ms-inventario python manage.py makemigrations --check --dry-run
 docker compose exec -T ms-inventario python manage.py test inventario.tests -v 2
 ```
 
@@ -88,8 +149,6 @@ Respuesta mínima esperada:
   "disponible": true
 }
 ```
-
-La disponibilidad real dependerá tanto del estado físico en `db_inventario` como de la consulta de préstamos activos en `ms-circulacion`.
 
 ### 2. Consulta de existencias por lote requerida actualmente por `ms-catalogo`
 

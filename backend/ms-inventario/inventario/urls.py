@@ -1,3 +1,13 @@
-"""Rutas de negocio e internas del microservicio de Inventario (pendientes)."""
+"""Rutas administrativas de Inventario."""
 
-urlpatterns = []
+from django.urls import path
+
+from inventario.presentation.ejemplares_views import (
+    EjemplarDetailView,
+    EjemplaresListCreateView,
+)
+
+urlpatterns = [
+    path("ejemplares/", EjemplaresListCreateView.as_view(), name="ejemplares-list-create"),
+    path("ejemplares/<int:ejemplar_id>/", EjemplarDetailView.as_view(), name="ejemplares-detail"),
+]
