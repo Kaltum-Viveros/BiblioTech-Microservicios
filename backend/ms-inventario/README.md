@@ -7,7 +7,8 @@ Inventario es propietario de los ejemplares físicos (`Ejemplar`), almacenados e
 - **Modelo implementado:** `inventario.Ejemplar` (`ejemplar_id`, `libro_id` lógico positivo, `codigo_inventario` único de hasta 15 caracteres, `estado` físico en `ACTIVO`, `MANTENIMIENTO`, `BAJA`).
 - **Seguridad:** autenticación Bearer opaca delegada en `ms-identidad` (`InventarioTokenAuthentication`), permiso administrativo `IsBibliotecario` y permiso interno `IsInventarioInternalService` (`X-Internal-Service-Key`).
 - **Infraestructura de salud:** `GET /health/live/` y `GET /health/ready/`.
-- **Puerto local de depuración:** `http://127.0.0.1:18084` (Nginx aún no enruta `/api/ejemplares/`).
+- **Puerto local de depuración:** `http://127.0.0.1:18084`
+- **API Gateway (Nginx):** enruta `/api/ejemplares/` y `/api/ejemplares/{ejemplar_id}/` (manteniendo `/api/internal/` bloqueado con `HTTP 404`).
 
 ## Administración de ejemplares (bloque independiente de Circulación)
 
@@ -131,30 +132,33 @@ docker compose exec -T ms-inventario python manage.py makemigrations --check --d
 docker compose exec -T ms-inventario python manage.py test inventario.tests -v 2
 ```
 
-## Contratos internos pendientes de implementar
+## Contratos internos REST
 
-### 1. Consulta de ejemplar requerida por `ms-circulacion`
+Documentación detallada y estrategia de concurrencia distribuida en [`Documentacion/API/ms_inventario_interna.md`](../../Documentacion/API/ms_inventario_interna.md).
+
+### 1. Consulta de ejemplar para `ms-circulacion` (implementado)
 
 ```http
 GET /api/internal/ejemplares/{ejemplar_id}/
 X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>
 ```
 
-Respuesta mínima esperada:
+Devuelve `200` (`{"ejemplar_id": 1, "estado": "ACTIVO", "disponible": true}`), `404` si no existe o `503` si el ejemplar es `ACTIVO` y Circulación no responde.
 
-```json
-{
-  "ejemplar_id": 1,
-  "estado": "ACTIVO",
-  "disponible": true
-}
-```
-
-### 2. Consulta de existencias por lote requerida actualmente por `ms-catalogo`
+### 2. Consulta de existencias por lote para `ms-catalogo` (implementado)
 
 ```http
 POST /api/internal/existencias/consultar/
-X-Internal-Service-Key: <CLAVE_INTERNA_ACORDADA>
+X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>
 ```
 
-Mantiene el formato de solicitud/respuesta ya consumido por Catálogo (`{"libros_ids": [...]}` -> `{"existencias": [{"libro_id": ..., "stock_total": ..., "stock_disponible": ...}]}`), quedando pendiente coordinar con el responsable de Catálogo el cambio de proveedor desde `ms-circulacion` hacia `ms-inventario`.
+Conserva el formato `{"libros_ids": [...]}` → `{"existencias": [{"libro_id": ..., "stock_total": ..., "stock_disponible": ...}]}`. Pendiente de coordinar el cambio de proveedor en `ms-catalogo`.
+
+### 3. Consulta de préstamos activos requerida a `ms-circulacion` (pendiente)
+
+```http
+POST /api/internal/prestamos/activos/consultar/
+X-Internal-Service-Key: <CIRCULACION_INTERNAL_API_KEY>
+```
+
+Solicitud `{"ejemplares_ids": [1, 2]}` → `{"prestamos_activos": [{"ejemplar_id": 1, "tiene_prestamo_activo": true}, ...]}`. Mientras Circulación no exponga este contrato, los endpoints internos de Inventario fallan cerrados (`503`) al evaluar ejemplares `ACTIVO`.
