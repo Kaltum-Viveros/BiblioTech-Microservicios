@@ -86,9 +86,11 @@ CIRCULACION_HTTP_TIMEOUT_SECONDS = float(
 # Clave interna propia de Inventario para consumidores autorizados (Circulación y Catálogo).
 INVENTARIO_INTERNAL_API_KEY = os.getenv("INVENTARIO_INTERNAL_API_KEY", "")
 
-# Sin rutas de negocio expuestas aún; falla cerrado por defecto ante cualquier vista DRF.
+# Autenticación remota vía Identidad y permiso autenticado obligatorio por defecto.
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "inventario.authentication.InventarioTokenAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
