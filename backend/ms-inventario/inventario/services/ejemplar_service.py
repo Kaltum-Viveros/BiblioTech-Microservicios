@@ -5,9 +5,11 @@ Reglas aplicadas en esta etapa:
 - RN-03: Estados físicos permitidos (ACTIVO, MANTENIMIENTO, BAJA) y ACTIVO por defecto.
 - Validación remota de libro_id contra Catálogo mediante REST interno.
 
-Operaciones bloqueadas hasta integrar el contrato con Circulación:
-- Cambio de estado a MANTENIMIENTO o BAJA (requiere validar RN-04: sin préstamos activos).
+Operaciones todavía bloqueadas hasta integrar el contrato correspondiente con Circulación:
 - Eliminación física en servicio (requiere validar RN-20: sin historial de préstamos).
+
+Nota de concurrencia distribuida:
+- `cambiar_estado` valida préstamos activos vía `CirculacionClient` (fallo cerrado 503), pero la exclusión mutua entre `POST /api/prestamos/` en `ms-circulacion` y `PATCH /api/ejemplares/{id}/` en `ms-inventario` requiere además el protocolo de reserva/confirmación en Circulación.
 """
 
 from typing import Dict, Optional, Tuple
@@ -20,6 +22,7 @@ from inventario.clients.catalogo_client import (
     CatalogoClient,
     LibroNoEncontradoError,
 )
+from inventario.clients.circulacion_client import CirculacionClient
 from inventario.models import Ejemplar, EstadoEjemplar
 from inventario.repositories.ejemplar_repository import (
     DjangoEjemplarRepository,
@@ -49,6 +52,10 @@ class EstadoEjemplarInvalidoError(Exception):
     pass
 
 
+class EjemplarConPrestamoActivoError(Exception):
+    pass
+
+
 class OperacionDependienteCirculacionError(APIException):
     """Falla cerrada cuando la operación requiere consultar préstamos en Circulación."""
 
@@ -64,6 +71,7 @@ class EjemplarService:
         self,
         ejemplar_repository: Optional[IEjemplarRepository] = None,
         catalogo_client: Optional[CatalogoClient] = None,
+        circulacion_client: Optional[CirculacionClient] = None,
     ):
         self.ejemplar_repository = (
             ejemplar_repository
@@ -72,6 +80,11 @@ class EjemplarService:
         )
         self.catalogo_client = (
             catalogo_client if catalogo_client is not None else CatalogoClient()
+        )
+        self.circulacion_client = (
+            circulacion_client
+            if circulacion_client is not None
+            else CirculacionClient()
         )
 
     def validar_codigo_inventario(
@@ -182,10 +195,15 @@ class EjemplarService:
                 EstadoEjemplar.MANTENIMIENTO,
                 EstadoEjemplar.BAJA,
             ):
-                raise OperacionDependienteCirculacionError(
-                    f"No se puede cambiar el estado a '{estado_normalizado}' porque la "
-                    "verificación de préstamos activos en Circulación (RN-04) aún no está integrada."
+                prestamos_activos = self.circulacion_client.consultar_prestamos_activos(
+                    [ejemplar_id]
                 )
+                if prestamos_activos.get(ejemplar_id):
+                    raise EjemplarConPrestamoActivoError(
+                        f"No se puede cambiar el estado a '{estado_normalizado}' "
+                        f"porque el ejemplar '{ejemplar.codigo_inventario}' "
+                        "tiene un préstamo activo en curso (RN-04)."
+                    )
 
             ejemplar.estado = estado_normalizado
             self.ejemplar_repository.actualizar(ejemplar, campos=["estado"])

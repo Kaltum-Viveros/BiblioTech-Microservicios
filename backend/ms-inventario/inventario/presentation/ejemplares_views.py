@@ -20,6 +20,7 @@ from inventario.presentation.ejemplares_serializers import (
 from inventario.services.ejemplar_service import (
     CodigoInventarioDuplicadoError,
     CodigoInventarioInvalidoError,
+    EjemplarConPrestamoActivoError,
     EjemplarNoEncontradoError,
     EjemplarService,
     EstadoEjemplarInvalidoError,
@@ -89,6 +90,8 @@ class EjemplaresListCreateView(APIView):
             raise ValidationError({"codigo_inventario": [str(exc)]})
         except CodigoInventarioInvalidoError as exc:
             raise ValidationError({"codigo_inventario": [str(exc)]})
+        except EjemplarConPrestamoActivoError as exc:
+            raise ValidationError({"estado": [str(exc)]})
         except EstadoEjemplarInvalidoError as exc:
             raise ValidationError({"estado": [str(exc)]})
 
@@ -147,6 +150,8 @@ class EjemplarDetailView(APIView):
                 {"detail": "Ejemplar no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except EjemplarConPrestamoActivoError as exc:
+            raise ValidationError({"estado": [str(exc)]})
         except EstadoEjemplarInvalidoError as exc:
             raise ValidationError({"estado": [str(exc)]})
 

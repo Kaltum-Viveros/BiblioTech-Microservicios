@@ -10,6 +10,10 @@ from inventario.clients.catalogo_client import (
     CatalogoNoDisponible,
     LibroNoEncontradoError,
 )
+from inventario.clients.circulacion_client import (
+    CirculacionClient,
+    CirculacionNoDisponible,
+)
 from inventario.models import Ejemplar, EstadoEjemplar
 from inventario.repositories.ejemplar_repository import (
     DjangoEjemplarRepository,
@@ -18,6 +22,7 @@ from inventario.repositories.ejemplar_repository import (
 from inventario.services.ejemplar_service import (
     CodigoInventarioDuplicadoError,
     CodigoInventarioInvalidoError,
+    EjemplarConPrestamoActivoError,
     EjemplarNoEncontradoError,
     EjemplarService,
     EstadoEjemplarInvalidoError,
@@ -34,10 +39,15 @@ class EjemplarRepositoryServiceTests(TestCase):
             "isbn": f"978000000{libro_id:04d}",
             "fecha_publicacion": None,
         }
+        self.circulacion_mock = MagicMock(spec=CirculacionClient)
+        self.circulacion_mock.consultar_prestamos_activos.side_effect = (
+            lambda ids: {pk: False for pk in ids}
+        )
         self.repo = DjangoEjemplarRepository()
         self.service = EjemplarService(
             ejemplar_repository=self.repo,
             catalogo_client=self.catalogo_mock,
+            circulacion_client=self.circulacion_mock,
         )
 
     def test_repositorio_lista_filtra_y_ordena_por_ejemplar_id(self):
@@ -127,12 +137,35 @@ class EjemplarRepositoryServiceTests(TestCase):
 
         ej_act, _ = self.service.registrar_ejemplar({"libro_id": 7, "codigo_inventario": "SAME-ACT"})
         self.assertEqual(self.service.cambiar_estado(ej_act.ejemplar_id, EstadoEjemplar.ACTIVO).estado, EstadoEjemplar.ACTIVO)
+        self.circulacion_mock.consultar_prestamos_activos.assert_not_called()
 
-    def test_cambio_a_mantenimiento_o_baja_bloqueado_por_circulacion_sin_mutar(self):
-        ej, _ = self.service.registrar_ejemplar({"libro_id": 7, "codigo_inventario": "BLQ-01"})
+    def test_cambio_a_mantenimiento_y_baja_permitido_sin_prestamo_activo(self):
+        ej, _ = self.service.registrar_ejemplar({"libro_id": 7, "codigo_inventario": "OK-EST-01"})
         for estado in (EstadoEjemplar.MANTENIMIENTO, EstadoEjemplar.BAJA):
             with self.subTest(estado=estado):
-                with self.assertRaises(OperacionDependienteCirculacionError):
+                actualizado = self.service.cambiar_estado(ej.ejemplar_id, estado)
+                self.assertEqual(actualizado.estado, estado)
+                ej.refresh_from_db()
+                self.assertEqual(ej.estado, estado)
+
+    def test_cambio_a_mantenimiento_o_baja_rechazado_con_prestamo_activo_sin_mutar(self):
+        ej, _ = self.service.registrar_ejemplar({"libro_id": 7, "codigo_inventario": "PRES-01"})
+        self.circulacion_mock.consultar_prestamos_activos.side_effect = (
+            lambda ids: {pk: True for pk in ids}
+        )
+        for estado in (EstadoEjemplar.MANTENIMIENTO, EstadoEjemplar.BAJA):
+            with self.subTest(estado=estado):
+                with self.assertRaises(EjemplarConPrestamoActivoError):
+                    self.service.cambiar_estado(ej.ejemplar_id, estado)
+                ej.refresh_from_db()
+                self.assertEqual(ej.estado, EstadoEjemplar.ACTIVO)
+
+    def test_cambio_a_mantenimiento_o_baja_devuelve_503_si_circulacion_no_disponible(self):
+        ej, _ = self.service.registrar_ejemplar({"libro_id": 7, "codigo_inventario": "BLQ-01"})
+        self.circulacion_mock.consultar_prestamos_activos.side_effect = CirculacionNoDisponible()
+        for estado in (EstadoEjemplar.MANTENIMIENTO, EstadoEjemplar.BAJA):
+            with self.subTest(estado=estado):
+                with self.assertRaises(CirculacionNoDisponible):
                     self.service.cambiar_estado(ej.ejemplar_id, estado)
                 ej.refresh_from_db()
                 self.assertEqual(ej.estado, EstadoEjemplar.ACTIVO)

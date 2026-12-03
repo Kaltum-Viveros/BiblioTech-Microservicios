@@ -244,15 +244,58 @@ class EjemplaresAdministracionAPITests(APITestCase):
         self.assertEqual(r_act_mismo.status_code, status.HTTP_200_OK)
         self.assertEqual(r_act_mismo.data["estado"], "ACTIVO")
 
-    def test_patch_mantenimiento_o_baja_rechazado_503_por_dependencia_circulacion(self):
+    def test_patch_mantenimiento_o_baja_permitido_sin_prestamo_activo(self):
+        ej = Ejemplar.objects.create(libro_id=1, codigo_inventario="OK-HTTP", estado="ACTIVO")
+        for estado in ("MANTENIMIENTO", "BAJA"):
+            with self.subTest(estado=estado):
+                with patch(
+                    "inventario.clients.circulacion_client.CirculacionClient.consultar_prestamos_activos",
+                    return_value={ej.ejemplar_id: False},
+                ):
+                    r = self.client.patch(
+                        f"/api/ejemplares/{ej.ejemplar_id}/",
+                        {"estado": estado},
+                        format="json",
+                    )
+                self.assertEqual(r.status_code, status.HTTP_200_OK)
+                self.assertEqual(r.data["estado"], estado)
+                ej.refresh_from_db()
+                self.assertEqual(ej.estado, estado)
+
+    def test_patch_mantenimiento_o_baja_rechazado_400_con_prestamo_activo(self):
+        ej = Ejemplar.objects.create(libro_id=1, codigo_inventario="PREST-HTTP", estado="ACTIVO")
+        for estado in ("MANTENIMIENTO", "BAJA"):
+            with self.subTest(estado=estado):
+                with patch(
+                    "inventario.clients.circulacion_client.CirculacionClient.consultar_prestamos_activos",
+                    return_value={ej.ejemplar_id: True},
+                ):
+                    r = self.client.patch(
+                        f"/api/ejemplares/{ej.ejemplar_id}/",
+                        {"estado": estado},
+                        format="json",
+                    )
+                self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("estado", r.data)
+                self.assertIn("RN-04", str(r.data["estado"][0]))
+                ej.refresh_from_db()
+                self.assertEqual(ej.estado, "ACTIVO")
+
+    def test_patch_mantenimiento_o_baja_rechazado_503_si_circulacion_no_disponible(self):
+        from inventario.clients.circulacion_client import CirculacionNoDisponible
+
         ej = Ejemplar.objects.create(libro_id=1, codigo_inventario="BLQ-HTTP", estado="ACTIVO")
         for estado in ("MANTENIMIENTO", "BAJA"):
             with self.subTest(estado=estado):
-                r = self.client.patch(
-                    f"/api/ejemplares/{ej.ejemplar_id}/",
-                    {"estado": estado},
-                    format="json",
-                )
+                with patch(
+                    "inventario.clients.circulacion_client.CirculacionClient.consultar_prestamos_activos",
+                    side_effect=CirculacionNoDisponible(),
+                ):
+                    r = self.client.patch(
+                        f"/api/ejemplares/{ej.ejemplar_id}/",
+                        {"estado": estado},
+                        format="json",
+                    )
                 self.assertEqual(r.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
                 ej.refresh_from_db()
                 self.assertEqual(ej.estado, "ACTIVO")
