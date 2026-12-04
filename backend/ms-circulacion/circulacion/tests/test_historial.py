@@ -50,9 +50,9 @@ class HistorialTests(TestCase):
         self.addCleanup(transporte.stop)
         self.hoy = timezone.localdate()
 
-    def prestamo(self, usuario, ejemplar, dias, *, devuelto=False, antiguedad=30):
+    def prestamo(self, usuario, ejemplar, dias, *, devuelto=False, antiguedad=30, pk=None):
         return Prestamo.objects.create(
-            usuario_id=usuario, ejemplar_id=ejemplar,
+            pk=pk, usuario_id=usuario, ejemplar_id=ejemplar,
             fecha_prestamo=self.hoy - timedelta(days=antiguedad),
             fecha_limite=self.hoy + timedelta(days=dias),
             fecha_devolucion=self.hoy if devuelto else None,
@@ -86,7 +86,7 @@ class HistorialTests(TestCase):
                 self.assertEqual(fila["libro"]["libro_id"], prestamo.ejemplar_id)
 
     def test_criterios_y_filtros_antes_de_paginar(self):
-        buscado = self.prestamo(1, 20, 0, antiguedad=40)
+        buscado = self.prestamo(1, 20, 0, antiguedad=40, pk=456789)
         otro = self.prestamo(2, 21, 0)
         for criterio in ("  JOSE  ", "lectura-1@", str(buscado.pk), "algebra", "9780000000020", "inv-20"):
             with self.subTest(criterio=criterio):

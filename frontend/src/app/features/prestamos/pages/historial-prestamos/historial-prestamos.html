@@ -112,7 +112,7 @@
     <div class="filter-fields">
       <form
         class="search-form"
-        (ngSubmit)="buscar()"
+        (submit)="$event.preventDefault(); buscar()"
       >
         <label for="buscar-prestamos">
           Buscar préstamo

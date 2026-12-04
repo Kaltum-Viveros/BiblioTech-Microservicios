@@ -103,6 +103,7 @@ export class HistorialPrestamosComponent implements OnInit {
   readonly pageSize = 10;
 
   private versionConsulta = 0;
+  private terminoAplicado = '';
 
   readonly totalPaginas = computed(() =>
     Math.max(
@@ -140,7 +141,7 @@ export class HistorialPrestamosComponent implements OnInit {
 
     this.prestamosService
       .listar({
-        q: this.busqueda.value,
+        q: this.terminoAplicado,
         estado: this.estado(),
         page: paginaSolicitada,
         pageSize: this.pageSize,
@@ -179,6 +180,7 @@ export class HistorialPrestamosComponent implements OnInit {
   }
 
   buscar(): void {
+    this.terminoAplicado = this.busqueda.value;
     this.cargar(1);
   }
 
@@ -204,6 +206,7 @@ export class HistorialPrestamosComponent implements OnInit {
 
   limpiarFiltros(): void {
     this.busqueda.setValue('');
+    this.terminoAplicado = '';
     this.estado.set('todos');
 
     this.cargar(1);
