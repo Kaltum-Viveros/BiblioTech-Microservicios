@@ -15,6 +15,21 @@ def condiciones_estado(hoy):
     }
 
 
+def resolver_bibliografia(ejemplares_ids):
+    ejemplares = resolver_ejemplares(ejemplares_ids)
+    libros = resolver_libros(ejemplar["libro_id"] for ejemplar in ejemplares.values())
+    return ejemplares, libros
+
+
+def estado_prestamo(prestamo, hoy):
+    if prestamo.fecha_devolucion is not None:
+        return "DEVUELTO", None
+    dias = (prestamo.fecha_limite - hoy).days
+    if dias < 0:
+        return "VENCIDO", 0
+    return "EN_PRESTAMO", dias
+
+
 def texto_busqueda(texto):
     # Equivalente a la búsqueda sin distinción de mayúsculas ni acentos en MySQL.
     return "".join(
@@ -26,8 +41,7 @@ def texto_busqueda(texto):
 class ReferenciasHistorial:
     def __init__(self, usuarios_ids, ejemplares_ids, *, ficha_usuario=False):
         self.usuarios = resolver_usuarios(usuarios_ids, ficha=ficha_usuario)
-        self.ejemplares = resolver_ejemplares(ejemplares_ids)
-        self.libros = resolver_libros(ejemplar["libro_id"] for ejemplar in self.ejemplares.values())
+        self.ejemplares, self.libros = resolver_bibliografia(ejemplares_ids)
 
     def coincidencias(self, termino, *, devoluciones=False):
         texto = texto_busqueda(termino)
@@ -68,13 +82,7 @@ class ReferenciasHistorial:
 
     def representar(self, prestamo, hoy):
         usuario, ejemplar, libro = self.referencias_prestamo(prestamo)
-        dias = (prestamo.fecha_limite - hoy).days
-        if prestamo.fecha_devolucion is not None:
-            estado, restantes = "DEVUELTO", None
-        elif dias < 0:
-            estado, restantes = "VENCIDO", 0
-        else:
-            estado, restantes = "EN_PRESTAMO", dias
+        estado, restantes = estado_prestamo(prestamo, hoy)
         return {
             "prestamo_id": prestamo.pk,
             "usuario": {

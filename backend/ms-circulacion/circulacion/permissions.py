@@ -22,3 +22,8 @@ class RolPermission(BasePermission):
 class IsBibliotecario(RolPermission):
     roles_permitidos = frozenset({"bibliotecario"})
     message = "Esta operación requiere el rol de bibliotecario."
+
+
+class IsEstudianteODocente(RolPermission):
+    roles_permitidos = frozenset({"estudiante", "docente"})
+    message = "Esta operación requiere el rol de estudiante o docente."

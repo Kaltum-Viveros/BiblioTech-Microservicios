@@ -27,18 +27,22 @@ from circulacion.services.sanciones import (
 )
 
 from circulacion.clients import buscar_lectores
-from circulacion.permissions import IsBibliotecario
+from circulacion.permissions import IsBibliotecario, IsEstudianteODocente
+from circulacion.serializers import MisPrestamosConsultaSerializer, MisSancionesConsultaSerializer
+from circulacion.services.personales import consultar_mis_prestamos, consultar_mis_sanciones
 
 
-class PrestamoBaseView(APIView):
-    permission_classes = [IsAuthenticated, IsBibliotecario]
-
+class CirculacionView(APIView):
     def handle_exception(self, error):
         if isinstance(error, ServicioRemotoNoDisponible):
             return Response({"detail": "Dependencia no disponible."}, status=503, exception=True)
         if isinstance(error, ErrorPrestamo):
             return Response({"codigo": error.codigo, "detail": str(error)}, status=error.estado, exception=True)
         return super().handle_exception(error)
+
+
+class PrestamoBaseView(CirculacionView):
+    permission_classes = [IsAuthenticated, IsBibliotecario]
 
 
 class ElegibilidadView(PrestamoBaseView):
@@ -141,6 +145,45 @@ class SancionPagoView(PrestamoBaseView):
         solicitud = PagoSancionSerializer(data=request.data)
         solicitud.is_valid(raise_exception=True)
         return Response(registrar_pago(sancion_id))
+
+
+class ConsultaPersonalView(CirculacionView):
+    permission_classes = [IsAuthenticated, IsEstudianteODocente]
+
+
+class MisPrestamosPagination(PrestamosAdminPagination):
+    page_size = 8
+    max_page_size = 20
+
+
+class MisPrestamosView(ConsultaPersonalView):
+    def get(self, request):
+        parametros = MisPrestamosConsultaSerializer(data=dict(request.query_params.items()))
+        parametros.is_valid(raise_exception=True)
+        paginador = MisPrestamosPagination()
+        resultados, resumen, cuenta = consultar_mis_prestamos(
+            request.user.usuario_id, request.user.rol.limite_prestamos_activos,
+            parametros.validated_data["filtro"], timezone.localdate(),
+            lambda prestamos: paginador.paginate_queryset(prestamos, request, view=self),
+        )
+        respuesta = paginador.get_paginated_response(resultados)
+        respuesta.data.update(resumen=resumen, estado_cuenta=cuenta)
+        return respuesta
+
+
+class MisSancionesPersonalesView(ConsultaPersonalView):
+    def get(self, request):
+        parametros = MisSancionesConsultaSerializer(data=dict(request.query_params.items()))
+        parametros.is_valid(raise_exception=True)
+        datos = parametros.validated_data
+        paginador = PrestamosAdminPagination()
+        resultados, resumen = consultar_mis_sanciones(
+            request.user.usuario_id, datos["tipo"], datos["estado"], timezone.localdate(),
+            lambda sanciones: paginador.paginate_queryset(sanciones, request, view=self),
+        )
+        respuesta = paginador.get_paginated_response(resultados)
+        respuesta.data["resumen"] = resumen
+        return respuesta
 
 
 class MisSancionesView(APIView):

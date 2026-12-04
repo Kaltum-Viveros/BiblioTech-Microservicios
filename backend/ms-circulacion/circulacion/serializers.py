@@ -62,3 +62,31 @@ class SancionesConsultaSerializer(CamposPermitidosSerializer):
 
 class PagoSancionSerializer(CamposPermitidosSerializer):
     pass
+
+
+class MisPrestamosConsultaSerializer(CamposPermitidosSerializer):
+    filtro = serializers.ChoiceField(
+        choices=("todos", "activos", "vencidos", "devueltos"), default="todos",
+    )
+    page = serializers.IntegerField(min_value=1, required=False)
+    page_size = serializers.IntegerField(min_value=1, max_value=20, required=False)
+
+
+class MisSancionesConsultaSerializer(CamposPermitidosSerializer):
+    ESTADOS_MULTAS = ("pendientes", "pagadas")
+    ESTADOS_BLOQUEOS = ("programados", "vigentes", "concluidos")
+
+    tipo = serializers.ChoiceField(choices=("todas", "economicas", "bloqueos"), default="todas")
+    estado = serializers.ChoiceField(
+        choices=("todos", *ESTADOS_MULTAS, *ESTADOS_BLOQUEOS), default="todos",
+    )
+    page = serializers.IntegerField(min_value=1, required=False)
+    page_size = serializers.IntegerField(min_value=1, max_value=50, required=False)
+
+    def validate(self, attrs):
+        tipo, estado = attrs["tipo"], attrs["estado"]
+        if tipo == "economicas" and estado in self.ESTADOS_BLOQUEOS:
+            raise serializers.ValidationError({"estado": "El estado solicitado no es aplicable a multas económicas."})
+        if tipo == "bloqueos" and estado in self.ESTADOS_MULTAS:
+            raise serializers.ValidationError({"estado": "El estado solicitado no es aplicable a bloqueos temporales."})
+        return attrs
