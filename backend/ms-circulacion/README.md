@@ -14,7 +14,7 @@ Circulación es uno de los cuatro microservicios independientes de BiblioTech. E
 
 ## Endpoints públicos e internos (`circulacion/urls.py`)
 
-- **Públicos (vía Gateway `:8000`):** `/api/prestamos/`, `/api/prestamos/seleccion/usuarios/`, `/api/prestamos/elegibilidad/`, `/api/prestamos/{prestamo_id}/devolucion/`, `/api/devoluciones/prestamos-activos/`, `/api/sanciones/`, `/api/sanciones/{sancion_id}/`, `/api/sanciones/{sancion_id}/pago/`, y `/api/usuarios/{usuario_id}/sanciones/` (pendiente en Nginx).
+- **Públicos (vía Gateway `:8000`):** `/api/prestamos/`, `/api/prestamos/mios/`, `/api/prestamos/seleccion/usuarios/`, `/api/prestamos/elegibilidad/`, `/api/prestamos/{prestamo_id}/devolucion/`, `/api/devoluciones/prestamos-activos/`, `/api/sanciones/`, `/api/sanciones/mias/`, `/api/sanciones/{sancion_id}/`, `/api/sanciones/{sancion_id}/pago/`, y `/api/usuarios/{usuario_id}/sanciones/` (pendiente en Nginx).
 - **Internos (`X-Internal-Service-Key`):** `POST /api/internal/prestamos/activos/consultar/` y `POST /api/internal/prestamos/verificar-cambio-estado/`.
 
 ## Dependencias remotas

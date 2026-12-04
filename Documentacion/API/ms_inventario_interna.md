@@ -143,7 +143,13 @@ Resuelve en lote (1 a 100 enteros positivos) los datos básicos de múltiples ej
 
 ### `POST /api/internal/prestamos/activos/consultar/` y `POST /api/internal/prestamos/verificar-cambio-estado/`
 
-Permiten a `ms-inventario` consultar si los ejemplares tienen un préstamo activo (`fecha_devolucion` nula, sin importar si está vencido). `verificar-cambio-estado/` además intenta `select_for_update(nowait=True)` sobre `ControlEjemplar` para un solo `ejemplar_id`, devolviendo `503 {"detail": "Registro de préstamo en curso."}` si hay un préstamo concurrente en curso.
+Permiten a `ms-inventario` consultar si los ejemplares tienen un préstamo activo (`fecha_devolucion` nula, sin importar si está vencido).
+
+**Códigos HTTP en `ms-circulacion` vs `PATCH /api/ejemplares/{ejemplar_id}/` en `ms-inventario`:**
+- **Préstamo activo registrado:** `verificar-cambio-estado/` responde `200 OK` (`tiene_prestamo_activo: true`) → `PATCH` en Inventario rechaza con **`400 Bad Request`** (`RN-04`, campo `estado`).
+- **Sin préstamo activo:** `verificar-cambio-estado/` responde `200 OK` (`tiene_prestamo_activo: false`) → `PATCH` actualiza el estado y responde **`200 OK`**.
+- **Colisión de bloqueo (`ER_LOCK_NOWAIT`, MySQL `3572`):** `verificar-cambio-estado/` responde `503 {"detail": "Registro de préstamo en curso."}` → `CirculacionClient` traduce a **`503 Service Unavailable`** (`"El servicio de Circulación no está disponible temporalmente."`) en `PATCH` sin mutar el estado.
+- **Circulación caída, timeout o respuesta inválida:** `PATCH` falla cerrado con **`503 Service Unavailable`** sin mutar el estado.
 
 ```mermaid
 sequenceDiagram

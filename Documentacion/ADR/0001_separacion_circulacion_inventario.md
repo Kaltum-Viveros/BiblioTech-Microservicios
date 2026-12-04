@@ -80,8 +80,11 @@ La decisión se sustenta en tres criterios arquitectónicos:
 ## 9. Retos de consistencia distribuida
 
 - **Ausencia de transacciones ACID entre `db_inventario` y `db_circulacion`:** `transaction.atomic()` y `select_for_update()` en un servicio no bloquean filas en el otro.
-- **Concurrencia entre préstamos y cambios de estado físico:** aunque `ms-circulacion` utiliza `ControlEjemplar`, `UNIQUE(ejemplar_activo_id)` y consulta `?bloquear=1` sobre `/api/internal/ejemplares/{id}/ficha/`, y `ms-inventario` consulta `/api/internal/prestamos/activos/consultar/` y `/api/internal/prestamos/verificar-cambio-estado/`, la coordinación distribuida completa (p. ej. reserva o protocolo de confirmación ante fallos parciales) sigue siendo un reto abierto que requiere pruebas multihilo integrales.
-- **Fallo parcial en operaciones compuestas:** por ejemplo, si una devolución se registra en `db_circulacion` y falla la lectura del estado de presentación en `ms-inventario`, Circulación devuelve `HTTP 503` informando explícitamente el estado parcial.
+- **Mecanismo implementado actualmente en `dev`:**
+  - `ms-circulacion` (`registrar_prestamo`) adquiere bloqueos locales sobre `ControlLector` y `ControlEjemplar` (`select_for_update().get_or_create`), consulta `GET /api/internal/ejemplares/{id}/ficha/?bloquear=1` en `ms-inventario` (lectura bloqueante puntual que espera cualquier `PATCH` en curso y se libera al terminar el HTTP GET) e inserta `Prestamo` protegido por `UNIQUE(ejemplar_activo_id)`.
+  - `ms-inventario` (`EjemplarService.cambiar_estado`) bloquea `Ejemplar` (`select_for_update()`) y llama a `POST /api/internal/prestamos/verificar-cambio-estado/` en `ms-circulacion`, que ejecuta `ControlEjemplar.objects.select_for_update(nowait=True).filter(pk=ids[0])` (evitando esperas circulares/deadlocks al responder `503` ante colisión `ER_LOCK_NOWAIT`).
+- **Limitaciones pendientes de verificación:** si aún no existe fila en `ControlEjemplar` para el ejemplar, `filter(pk=ids[0])` en `verificar-cambio-estado/` no adquiere bloqueo de fila; además, la coordinación entre ambos servicios requiere pruebas multihilo reales en ejecución antes de dar la concurrencia por certificada.
+- **Fallo parcial en operaciones compuestas:** si `POST /api/prestamos/{id}/devolucion/` confirma la devolución en `db_circulacion` pero falla la lectura de estado en `ms-inventario`, Circulación devuelve `HTTP 503` (`DEVOLUCION_REGISTRADA_ESTADO_NO_DISPONIBLE`) y permite recuperar el comprobante vía `GET /api/prestamos/{id}/devolucion/`.
 
 ---
 

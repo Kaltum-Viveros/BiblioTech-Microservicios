@@ -13,8 +13,11 @@
 
 | Método | Ruta | Descripción | Roles |
 |---|---|---|---|
+| GET | `/api/prestamos/{prestamo_id}/devolucion/` | Consultar comprobante de una devolución ya registrada | bibliotecario |
 | POST | `/api/prestamos/{prestamo_id}/devolucion/` | Registrar devolución física y calcular multa por retraso | bibliotecario |
 | GET | `/api/devoluciones/prestamos-activos/` | Consultar préstamos activos y estimar multa | bibliotecario |
+
+> **Comportamiento en microservicios (`ms-circulacion` ↔ `ms-inventario`):** Si `POST /api/prestamos/{prestamo_id}/devolucion/` confirma la devolución en `db_circulacion` pero falla la lectura posterior de `ejemplar_estado` en `ms-inventario`, responde **`HTTP 503`** con `codigo: "DEVOLUCION_REGISTRADA_ESTADO_NO_DISPONIBLE"` y `detail: "La devolución se registró. El estado del ejemplar no está disponible."`; el comprobante puede recuperarse posteriormente mediante `GET /api/prestamos/{prestamo_id}/devolucion/`.
 
 ## Detalle de operaciones
 

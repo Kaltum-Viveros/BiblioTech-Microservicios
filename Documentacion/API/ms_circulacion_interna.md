@@ -56,7 +56,16 @@ Consulta por lote (1 a 100 enteros positivos) qué ejemplares tienen un préstam
 
 ### 3.2 `POST /api/internal/prestamos/verificar-cambio-estado/`
 
-Verifica un único `ejemplar_id` (`min_length=1, max_length=1`) para autorizar un cambio de estado físico en `ms-inventario`. Adquiere `select_for_update(nowait=True)` sobre `ControlEjemplar` dentro de `transaction.atomic()`. Si hay un préstamo concurrente en curso (`ER_LOCK_NOWAIT`), responde `503 {"detail": "Registro de préstamo en curso."}`.
+Verifica un único `ejemplar_id` (`min_length=1, max_length=1`) para autorizar un cambio de estado físico en `ms-inventario`. Dentro de `transaction.atomic()`, ejecuta `ControlEjemplar.objects.select_for_update(nowait=True).filter(pk=ids[0])`:
+- **Sin préstamo activo:** `200 OK` con `{"prestamos_activos": [{"ejemplar_id": id, "tiene_prestamo_activo": false}]}` (también si aún no existe fila en `ControlEjemplar`, pues `filter` no crea ni bloquea fila inexistente).
+- **Con préstamo activo registrado (`fecha_devolucion` nula):** `200 OK` con `{"prestamos_activos": [{"ejemplar_id": id, "tiene_prestamo_activo": true}]}`.
+- **Colisión de bloqueo (`ER_LOCK_NOWAIT`, código MySQL `3572`):** `503 Service Unavailable` con `{"detail": "Registro de préstamo en curso."}` cuando un registro de préstamo concurrente retiene el bloqueo de `ControlEjemplar`.
+
+## 3.3 Secuencia de concurrencia distribuida entre Circulación e Inventario
+
+1. **Registro de préstamo (`ms-circulacion`):** dentro de `transaction.atomic()` adquiere `ControlLector` (`select_for_update().get_or_create`) y `ControlEjemplar` (`select_for_update().get_or_create`) en `db_circulacion`. Luego llama a `GET /api/internal/ejemplares/{id}/ficha/?bloquear=1` en `ms-inventario`, donde Inventario ejecuta un bloqueo puntual `Ejemplar.select_for_update()` que espera cualquier `PATCH` en curso y se libera al responder el HTTP GET. Finalmente inserta `Prestamo` con `UNIQUE(ejemplar_activo_id)`.
+2. **Cambio de estado físico (`ms-inventario`):** dentro de `transaction.atomic()` bloquea `Ejemplar` (`select_for_update()`) en `db_inventario` y llama a `POST /api/internal/prestamos/verificar-cambio-estado/` con `nowait=True` sobre `ControlEjemplar`, evitando esperas circulares (deadlocks) frente al `?bloquear=1` de Circulación.
+3. **Limitaciones pendientes:** si aún no existe fila en `ControlEjemplar`, `filter(pk=ids[0])` en `verificar-cambio-estado` no bloquea fila; además, no existen todavía pruebas multihilo reales ejecutadas entre ambos servicios en ejecución.
 
 ---
 
@@ -91,10 +100,12 @@ sequenceDiagram
 
 ## 5. Endpoints públicos registrados en `circulacion/urls.py`
 
+- `GET /api/prestamos/mios/` (`IsEstudianteODocente`, paginación `page_size=8` máx. `20`, parámetro `filtro`, `resumen` y `estado_cuenta`)
+- `GET /api/sanciones/mias/` (`IsEstudianteODocente`, paginación `page_size=10` máx. `50`, parámetros `tipo` y `estado`, `resumen`)
 - `GET /api/prestamos/seleccion/usuarios/` (búsqueda de lectores)
 - `GET /api/prestamos/elegibilidad/` (validación previa de elegibilidad)
 - `GET, POST /api/prestamos/` (historial administrativo paginado y registro de préstamo)
-- `GET, POST /api/prestamos/{prestamo_id}/devolucion/` (consulta y registro de devolución con multa automática)
+- `GET, POST /api/prestamos/{prestamo_id}/devolucion/` (consulta de comprobante y registro de devolución; si la devolución confirma pero falla la lectura posterior de estado en Inventario, responde `503` con `codigo: "DEVOLUCION_REGISTRADA_ESTADO_NO_DISPONIBLE"`)
 - `GET /api/devoluciones/prestamos-activos/` (búsqueda de préstamos activos para devolución)
 - `GET /api/sanciones/` y `GET /api/sanciones/{sancion_id}/` (consulta administrativa de sanciones)
 - `POST /api/sanciones/{sancion_id}/pago/` (registro de pago total)

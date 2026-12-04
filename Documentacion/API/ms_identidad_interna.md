@@ -126,7 +126,7 @@ Esta última estructura se devuelve si el token no existe, ha sido revocado o ex
 {"detail": "Usuario no encontrado."}
 ```
 
-No incluye `password`, `contrasena_hash`, `token_hash`, dirección ni teléfono.
+Por defecto no incluye `password`, `contrasena_hash`, `token_hash`, dirección ni teléfono. Si se envía el parámetro opcional `?ficha=1` (`GET /api/internal/usuarios/{usuario_id}/?ficha=1`), utiliza `UsuarioSerializer` e incluye `direccion` y `telefono` para fichas de préstamo.
 
 **Nota de autorización:** la existencia de un usuario no demuestra que el consumidor tenga una sesión válida de ese usuario. Cuando la operación depende del usuario autenticado, se debe utilizar el contrato de validación de token.
 
@@ -174,7 +174,7 @@ No incluye `password`, `contrasena_hash`, `token_hash`, dirección ni teléfono.
 }
 ```
 
-Los identificadores duplicados se eliminan y los usuarios encontrados conservan el orden de la solicitud. Los no encontrados aparecen solamente en `no_encontrados`. La operación no crea ni modifica usuarios.
+Los identificadores duplicados se eliminan y los usuarios encontrados conservan el orden de la solicitud. Los no encontrados aparecen solamente en `no_encontrados`. La operación no crea ni modifica usuarios. Si se envía `?ficha=1` (`POST /api/internal/usuarios/resolver/?ficha=1`), incluye `direccion` y `telefono` mediante `UsuarioSerializer`.
 
 **Errores:** `400` si la lista falta, está vacía, contiene IDs inválidos o supera 100 entradas; `403` si falla la autenticación del servicio; `405` ante un método no admitido.
 

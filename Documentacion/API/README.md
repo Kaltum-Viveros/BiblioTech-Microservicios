@@ -245,7 +245,7 @@ Content-Type: application/json
 }
 ```
 
-El contrato completo de campos, códigos y reglas de negocio está en [API externa de Identidad](Documentacion/API/ms_identidad_externa.md).
+El contrato completo de campos, códigos y reglas de negocio está en [API externa de Identidad](ms_identidad_externa.md).
 
 ## 8. API interna y comunicación REST
 
@@ -261,7 +261,7 @@ Los futuros microservicios que necesiten verificar un token o consultar usuarios
 
 Todas estas operaciones requieren la cabecera `X-Internal-Service-Key`, distinta del Bearer del usuario. El consumidor debe comprobar `valido: true` y el rol antes de autorizar una operación. **Nginx rechaza públicamente `/api/internal/`**; en desarrollo puede probarse directamente desde `http://localhost:18081`.
 
-Consulta [API interna de Identidad](Documentacion/API/ms_identidad_interna.md) y [API Gateway](Documentacion/API/gateway.md).
+Consulta [API interna de Identidad](ms_identidad_interna.md) y [API Gateway](gateway.md).
 
 ## 9. Compatibilidad con Angular y limitaciones actuales
 
@@ -296,7 +296,7 @@ docker compose exec -e "GATEWAY_TEST_PASSWORD=Biblioteca123*" ms-identidad pytho
 
 ### 10.3 Colección única Postman de Identidad
 
-Importa [BiblioTech_MS_Identidad.postman_collection.json](Documentacion/Postman/BiblioTech_MS_Identidad.postman_collection.json). Contiene **82 peticiones** para la API externa, la API interna y las comprobaciones del gateway, con casos de éxito y error intencional.
+Importa [BiblioTech_MS_Identidad.postman_collection.json](../Postman/BiblioTech_MS_Identidad.postman_collection.json). Contiene **82 peticiones** para la API externa, la API interna y las comprobaciones del gateway, con casos de éxito y error intencional.
 
 Configura las variables `password_demo`, `password_nuevo` y `internal_key` en Postman; no deben almacenarse en el archivo versionado. Ejecuta la colección en orden con una sola iteración. **La ejecución completa de esta colección sigue pendiente de confirmación**.
 
