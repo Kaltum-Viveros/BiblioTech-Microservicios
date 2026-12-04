@@ -33,7 +33,7 @@ Autores: `autor_id`, `nombre`. Categorías: `categoria_id`, `nombre_categoria`.
 
 ## Existencias (RN-03, RN-05 y RN-06)
 
-> **Nota de arquitectura (4 microservicios):** el propietario de `Ejemplar` y proveedor definitivo de existencias (`POST /api/internal/existencias/consultar/`) es **`ms-inventario`** (consultando préstamos activos en `ms-circulacion`). En la configuración actual del código, `ms-catalogo` todavía apunta a `ms-circulacion` (`CIRCULACION_INTERNAL_BASE_URL`), por lo que `/api/catalogo/` devuelve `503` hasta actualizar dicho cliente hacia `ms-inventario`.
+> **Nota de arquitectura (4 microservicios):** el propietario de `Ejemplar` y proveedor de existencias (`POST /api/internal/existencias/consultar/`) es **`ms-inventario`** (consultando préstamos activos en `ms-circulacion`). `ms-catalogo` consume ese contrato mediante `INVENTARIO_INTERNAL_BASE_URL` y `INVENTARIO_INTERNAL_API_KEY`.
 
 - Total: copias cuyo estado no sea BAJA; incluye MANTENIMIENTO.
 - Disponible: copias ACTIVO sin ningún préstamo con fecha_devolucion vacía.

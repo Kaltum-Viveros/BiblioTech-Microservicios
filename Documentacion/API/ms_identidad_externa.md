@@ -335,4 +335,4 @@ docker compose exec ms-identidad python manage.py test identidad.tests -v 2
 
 En la ejecución compartida durante C06 se aprobaron **85 de 85 pruebas encontradas** en la suite completa de Identidad. Las validaciones manuales confirmaron el login, la autorización interna y la revocación del token; no se atribuyen resultados de Postman o de las pantallas Angular que no se hayan reportado.
 
-**Pendiente:** implementación de Circulación para verificar préstamos activos al promover usuarios existentes a bibliotecario; implementación independiente de Catálogo y Circulación para las demás funcionalidades del frontend.
+**Pendiente:** exposición en `ms-circulacion` del endpoint interno para verificar préstamos activos al promover usuarios existentes a bibliotecario (`GET /internal/prestamos/activos/`).

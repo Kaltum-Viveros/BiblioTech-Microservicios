@@ -2,7 +2,7 @@
 
 Se conservan nombres de tablas e identificadores del monolito para facilitar
 la importación controlada de los datos históricos en CATA03.
-No hay relaciones ORM con Identidad ni Circulación.
+No hay relaciones ORM con Identidad, Inventario ni Circulación.
 """
 
 from django.db import models

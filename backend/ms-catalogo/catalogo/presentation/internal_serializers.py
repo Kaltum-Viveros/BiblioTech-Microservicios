@@ -1,4 +1,4 @@
-"""Representación mínima y consulta por lotes para Circulación."""
+"""Representación mínima y consulta por lotes para otros microservicios."""
 
 from rest_framework import serializers
 

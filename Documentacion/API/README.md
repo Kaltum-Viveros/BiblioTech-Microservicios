@@ -9,13 +9,13 @@ Proyecto académico de **Arquitectura de Software** para la gestión de usuarios
 | Componente | Estado en `dev` | Base / Red | Responsabilidad |
 |---|---|---|---|
 | `ms-identidad` | **Implementado** | `db_identidad` / `datos_identidad` | Usuarios, roles, autenticación, autorización, sesiones, tokens y búsqueda de lectores |
-| `ms-catalogo` | **Implementado** *(existencias pendientes de apuntar a Inventario)* | `db_catalogo` / `datos_catalogo` | Libros, autores, categorías, información bibliográfica y catálogo público |
+| `ms-catalogo` | **Implementado** | `db_catalogo` / `datos_catalogo` | Libros, autores, categorías, información bibliográfica y catálogo público |
 | `ms-circulacion` | **Implementado** | `db_circulacion` / `datos_circulacion` | Préstamos, elegibilidad, devoluciones, sanciones, pagos, bloqueos e historiales |
 | `ms-inventario` | **Implementado** | `db_inventario` / `datos_inventario` | Ejemplares físicos (`Ejemplar`), códigos únicos, estados físicos, disponibilidad y cálculo de existencias |
 | `api_gateway` | **Operativo** | Red `api` | Entrada pública Nginx (`8000`), reenvío Bearer, CORS y bloqueo `/api/internal/` (`404`) |
 | `frontend` | **Operativo** | Red `api` | Interfaz Angular (`4200`) |
 
-**Integración todavía pendiente en código:** `ms-catalogo` continúa configurado con `CIRCULACION_INTERNAL_BASE_URL=http://ms-circulacion:8000` para consultar existencias, por lo que `/api/catalogo/` devuelve `503` hasta actualizarlo hacia `ms-inventario`.
+**Integración operativa:** `ms-catalogo` consulta existencias por lote a `ms-inventario`; Inventario calcula la disponibilidad con préstamos activos de Circulación.
 
 ## 2. Arquitectura y persistencia
 
@@ -33,12 +33,12 @@ flowchart LR
     INV --> DBINV[("db_inventario")]
 
     INV -.->|"REST: libros"| CAT
-    INV -.->|"REST: tokens y préstamos activos"| ID
+    INV -.->|"REST: tokens"| ID
     INV -.->|"REST: préstamos activos"| CIRC
     CIRC -.->|"REST: disponibilidad, ficha y resolver"| INV
     CIRC -.->|"REST: tokens y lectores"| ID
     CAT -.->|"REST: tokens"| ID
-    CAT -.->|"REST existencias (pendiente apuntar a Inventario)"| INV
+    CAT -.->|"REST: existencias por libro"| INV
 ```
 
 ```mermaid
@@ -76,7 +76,10 @@ BiblioTech-Microservicios/
 ├── compose.yaml
 ├── .env.example
 ├── backend/
-│   ├── ms-identidad/          # Microservicio independiente en ejecución
+│   ├── ms-identidad/          # Microservicio de identidad y usuarios
+│   ├── ms-catalogo/           # Microservicio de catálogo bibliográfico
+│   ├── ms-circulacion/        # Microservicio de préstamos, devoluciones y sanciones
+│   ├── ms-inventario/         # Microservicio de ejemplares físicos y existencias
 │   │   ├── config/
 │   │   ├── identidad/
 │   │   ├── scripts/verificar_gateway.py
@@ -283,10 +286,10 @@ El frontend original permanece sin cambios y su `API_BASE_URL` sigue apuntando a
 **Disponible para comprobar:** login por los tres perfiles, restauración y cierre de sesión, navegación por rol, listado/registro/edición de usuarios y consulta de roles.
 
 **Disponible en los microservicios:** Catálogo, Inventario y Circulación ya
-exponen sus rutas de negocio mediante el Gateway. La integración de existencias
-de Catálogo con su propietario definitivo, Inventario, sigue pendiente en
-código; mientras se corrige, las consultas de catálogo que requieran stock
-pueden responder `503`. Esto no autoriza al frontend a conectarse al monolito.
+exponen sus rutas de negocio mediante el Gateway. Catálogo consulta las
+existencias a Inventario; una indisponibilidad o respuesta inconsistente de
+esa dependencia se traduce en `503`, sin autorizar al frontend a conectarse
+al monolito.
 
 ## 10. Pruebas y verificación
 
@@ -354,7 +357,7 @@ docker compose down
 |---|---|
 | `localhost:4200` rechaza la conexión | `docker compose ps -a` y `docker compose logs frontend`; levantar `frontend` |
 | Angular abre pero no inicia sesión | `health/ready/`, seed, contraseña usada, respuesta de `/api/auth/login/` |
-| Catálogo muestra `503` al solicitar stock | Dependencia actual de existencias y su migración pendiente de Circulación a Inventario |
+| Catálogo muestra `503` al solicitar stock | Estado de Inventario, clave interna y respuesta del contrato de existencias |
 | Una ruta pública responde `503` | Estado del microservicio propietario, logs del gateway y dependencia consultada |
 | Cambiar lector a bibliotecario responde `503` | Verificar el contrato de préstamos activos y la configuración entre Identidad y Circulación |
 | Fallo de autenticación tras resetear el seed | El reset revoca sesiones; iniciar sesión nuevamente |
@@ -371,7 +374,7 @@ docker compose down
 | **RF2** Usuarios y roles | RN-07, RN-08, RN-20 | `ms-identidad` (coordinado con `ms-circulacion` si cambia rol con préstamos activos) |
 | **RF3** Préstamos | RN-02 a RN-05, RN-09 a RN-12, RN-20 | `ms-circulacion` (RN-09 a RN-12), `ms-inventario` (RN-02 a RN-05 disponibilidad/estado), `ms-identidad` (rol/lector) |
 | **RF4** Devoluciones y sanciones | RN-10, RN-13 a RN-18, RN-20 | `ms-circulacion` (lectura opcional de estado en `ms-inventario` al devolver) |
-| **RF5** Consulta del catálogo | RN-01, RN-06, RN-19 | `ms-catalogo` (fichas y filtros) + `ms-inventario` (stock total/disponible; integración en código pendiente) |
+| **RF5** Consulta del catálogo | RN-01, RN-06, RN-19 | `ms-catalogo` (fichas y filtros) + `ms-inventario` (stock total/disponible) |
 
 ## 13. Documentación del proyecto
 

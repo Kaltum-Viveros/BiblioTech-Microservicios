@@ -3,7 +3,7 @@
 **Estado:**
 - Endpoints internos de `ms-inventario`: **implementados** (`ejemplares/{id}/`, `existencias/consultar/`, `ejemplares/{id}/ficha/`, `ejemplares/resolver/`).
 - Endpoint interno de `ms-circulacion` (`POST /api/internal/prestamos/activos/consultar/` y `POST /api/internal/prestamos/verificar-cambio-estado/`): **implementados**.
-- Cambio de proveedor de existencias en `ms-catalogo` (`ms-circulacion` → `ms-inventario`): **pendiente en código de Catálogo**.
+- `ms-catalogo` consume `POST /api/internal/existencias/consultar/` como proveedor de existencias por libro.
 
 ---
 
@@ -46,7 +46,7 @@ Consulta el estado físico y la disponibilidad real de un ejemplar para préstam
 
 ### `POST /api/internal/existencias/consultar/`
 
-Calcula `stock_total` y `stock_disponible` por lote de libros, conservando exactamente el formato que ya consume `CirculacionClient` en `ms-catalogo`.
+Calcula `stock_total` y `stock_disponible` por lote de libros, conservando exactamente el formato que consume `InventarioClient` en `ms-catalogo`.
 
 **Solicitud:**
 

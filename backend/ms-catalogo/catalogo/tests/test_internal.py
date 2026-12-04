@@ -1,4 +1,4 @@
-"""Pruebas de contrato de la API interna para Circulación."""
+"""Pruebas de contrato de la API interna para otros microservicios."""
 
 from django.test import override_settings
 from rest_framework.test import APITestCase

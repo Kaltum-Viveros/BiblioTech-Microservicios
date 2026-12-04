@@ -2,8 +2,8 @@
 
 **Estado:** implementado en el código de Catálogo. El proveedor es
 `ms-catalogo`; Inventario ya lo consume para validar y resolver referencias
-bibliográficas. La dependencia histórica de existencias con Circulación no
-forma parte de este contrato y está pendiente de migrarse hacia Inventario.
+bibliográficas. La consulta de existencias no forma parte de este contrato:
+Catálogo la consume directamente desde `ms-inventario`.
 
 - Base interna Docker: `http://ms-catalogo:8000/api/internal/`.
 - Acceso de depuración: `http://127.0.0.1:18082/api/internal/`.
@@ -25,7 +25,7 @@ Consulta un libro existente utilizando su `libro_id` original. Respuesta `200`:
 }
 ```
 
-La fecha de publicación puede ser `null`. Devuelve `404` y `{"detail":"Libro no encontrado."}` cuando no existe. No expone autores, categorías ni información de ejemplares; Circulación utiliza estos campos para validar y describir sus referencias a libros.
+La fecha de publicación puede ser `null`. Devuelve `404` y `{"detail":"Libro no encontrado."}` cuando no existe. No expone autores, categorías ni información de ejemplares; Inventario (y otros consumidores autorizados) utiliza estos campos para validar y describir sus referencias a libros.
 
 ## POST `/api/internal/libros/resolver/`
 

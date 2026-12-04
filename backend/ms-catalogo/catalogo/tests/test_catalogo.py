@@ -1,11 +1,11 @@
-"""Contrato HTTP de catálogo y traducción de existencias desde Circulación."""
+"""Contrato HTTP de catálogo y traducción de existencias desde Inventario."""
 
 from unittest.mock import patch
 
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from catalogo.clients.circulacion_client import CirculacionNoDisponible
+from catalogo.clients.inventario_client import InventarioNoDisponible
 from catalogo.clients.identidad_client import (
     IdentidadNoDisponible, RolRemoto, UsuarioRemoto,
 )
@@ -41,7 +41,7 @@ class CatalogoPublicoTests(APITestCase):
         self.validar = self.p_identidad.start()
         self.addCleanup(self.p_identidad.stop)
         self.validar.return_value = usuario("estudiante")
-        self.p_existencias = patch("catalogo.clients.circulacion_client.CirculacionClient.consultar_existencias")
+        self.p_existencias = patch("catalogo.clients.inventario_client.InventarioClient.consultar_existencias")
         self.consultar = self.p_existencias.start()
         self.addCleanup(self.p_existencias.stop)
         self.consultar.side_effect = lambda ids: {
@@ -113,8 +113,8 @@ class CatalogoPublicoTests(APITestCase):
         self.assertEqual(self.client.get("/api/catalogo/").status_code, 503)
         self.consultar.assert_not_called()
 
-    def test_circulacion_indisponible_devuelve_503_y_no_inventa_stock(self):
-        self.consultar.side_effect = CirculacionNoDisponible()
+    def test_inventario_indisponible_devuelve_503_y_no_inventa_stock(self):
+        self.consultar.side_effect = InventarioNoDisponible()
         self.assertEqual(self.client.get("/api/catalogo/").status_code, 503)
         self.assertEqual(self.client.get(f"/api/catalogo/{self.libros[0].pk}/").status_code, 503)
 
@@ -187,7 +187,7 @@ class CatalogoPublicoTests(APITestCase):
         self.assertEqual(r.status_code, 400)
         self.consultar.assert_not_called()
 
-    def test_consulta_vacia_no_llama_circulacion(self):
+    def test_consulta_vacia_no_llama_inventario(self):
         r = self.client.get("/api/catalogo/", {"titulo": "no existe"})
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data["count"], 0)

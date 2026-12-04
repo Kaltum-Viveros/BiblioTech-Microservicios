@@ -99,11 +99,12 @@ La decisión se sustenta en tres criterios arquitectónicos:
 ## 11. Estado real de las integraciones
 
 - **Operativas en código (`dev`):**
+  - `ms-catalogo` ↔ `ms-identidad` (validación de tokens Bearer).
+  - `ms-catalogo` ↔ `ms-inventario` (consulta por lote de existencias por libro).
   - `ms-inventario` ↔ `ms-identidad` (validación de tokens Bearer).
   - `ms-inventario` ↔ `ms-catalogo` (validación y resolución de libros).
   - `ms-inventario` ↔ `ms-circulacion` (consulta de préstamos activos y disponibilidad/ficha/resolución de ejemplares).
   - `ms-circulacion` ↔ `ms-identidad` (tokens, lectores y elegibilidad).
   - `api_gateway` enruta rutas públicas de los cuatro microservicios (`auth`/`usuarios`/`roles`, `libros`/`autores`/`categorias`/`catalogo`, `ejemplares`, `prestamos`/`devoluciones`/`sanciones`).
 - **Pendientes en código:**
-  - `ms-catalogo` (`config/settings.py` y `compose.yaml`) continúa configurando `CIRCULACION_INTERNAL_BASE_URL=http://ms-circulacion:8000` para consultar existencias, en lugar de apuntar a `ms-inventario`.
   - Validación integral de concurrencia distribuida entre préstamos y cambios de estado físico en entorno conjunto.

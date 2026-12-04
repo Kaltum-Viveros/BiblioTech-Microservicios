@@ -237,7 +237,7 @@ curl.exe -i http://localhost:8000/health/ready/
 curl.exe -i http://localhost:8000/api/internal/usuarios/1/
 
 # Ruta sin servicio asignado
-curl.exe -i http://localhost:8000/api/catalogo/
+curl.exe -i http://localhost:8000/api/no-existe/
 
 # Un recurso público protegido sin Bearer
 curl.exe -i http://localhost:8000/api/roles/

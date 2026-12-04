@@ -22,7 +22,7 @@ estas operaciones se excluyen intencionalmente.
 ## Importación histórica preservando identificadores
 
 No hay un volcado real de datos del monolito dentro de este repositorio.
-Para preservar los `libro_id` que usarán los ejemplares de Circulación, primero
+Para preservar los `libro_id` que usarán los ejemplares de Inventario, primero
 hay que exportar **los datos reales** de la base antigua.
 
 En una instalación operativa del backend monolítico, apuntando a su base original:
@@ -72,7 +72,7 @@ no borrar el volumen actual sin respaldo y autorización explícita.
 
 Tras importar, comprobar IDs y cantidades con Django ORM. El hecho de que se
 importen los libros no significa que se hayan importado sus ejemplares:
-Circulación gestionará esa información separadamente, referenciando `libro_id`.
+Inventario gestionará esa información separadamente, referenciando `libro_id`.
 
 ## Pruebas
 
@@ -83,7 +83,7 @@ docker compose exec -T ms-catalogo \
 
 La primera ejecución de pruebas en MySQL puede requerir permisos del usuario de
 Catálogo sobre la base temporal `test_db_catalogo`; no se requieren permisos
-sobre bases de Identidad ni Circulación.
+sobre bases de Identidad, Inventario ni Circulación.
 
 ## Integración con Identidad (3.2 — CATA04)
 
@@ -142,7 +142,7 @@ El extractor copia las 12 piezas originales de presentación, servicios y
 repositorios. Actualiza `biblioteca.` por `catalogo.`, recupera la validación
 estricta de campos permitidos y elimina la **dependencia de eliminación** de
 libros con ejemplares: no hay endpoint público DELETE, y las existencias
-pertenecen a Circulación. Los métodos de escritura existentes conservan
+pertenecen a Inventario. Los métodos de escritura existentes conservan
 sus restricciones. No se copian los modelos ni los datos de otros servicios.
 
 ```bash
@@ -155,7 +155,7 @@ la suite usa un doble de su cliente HTTP para verificar lógica y permisos.
 No ejecutar `seed_catalogo_demo` si la base se reservará para importar
 registros reales del monolito.
 
-## API interna para Circulación (3.3 — CATA06)
+## API interna para Inventario y otros consumidores (3.3 — CATA06)
 
 Catálogo expone dos rutas REST **internas**, protegidas por una clave propia:
 
@@ -168,8 +168,8 @@ expone al navegador. No se llama a Identidad para autenticar la petición intern
 la clave identifica al servicio consumidor. Nginx continúa bloqueando `/api/internal/`.
 
 Contrato y ejemplos: `Documentacion/API/ms_catalogo_interna.md`.
-La integración real con Circulación queda pendiente mientras no exista dicho
-microservicio. Las pruebas automatizadas se ejecutan localmente sin Circulación.
+`ms-inventario` ya consume este contrato para validar y resolver referencias
+bibliográficas. Las pruebas automatizadas se ejecutan con dobles de dependencias externas.
 
 ## Catálogo de consulta y existencias (3.3 — CATA07)
 
@@ -187,12 +187,12 @@ La paginación por defecto es 10 (`page_size` opcional hasta 100).
 
 > **Arquitectura definitiva vs estado actual en código:**
 > - **Arquitectura definitiva (4 microservicios):** el propietario de los ejemplares físicos y proveedor definitivo de existencias es **`ms-inventario`** (`http://ms-inventario:8000/api/internal/existencias/consultar/`, ya implementado).
-> - **Configuración actualmente implementada en `ms-catalogo`:** `config/settings.py` y `compose.yaml` todavía utilizan `CIRCULACION_INTERNAL_BASE_URL` (apuntando a `http://ms-circulacion:8000`) y `CIRCULACION_INTERNAL_API_KEY`.
-> - **Modificación pendiente:** actualizar la configuración y cliente de `ms-catalogo` hacia `ms-inventario`. Mientras tanto, `/api/catalogo/` responde **`HTTP 503`** (`"Las existencias no están disponibles temporalmente."`) en lugar de fabricar un stock cero. El endpoint de filtros (`/api/catalogo/filtros/`) sí responde `200 OK`.
+> - **Configuración implementada en `ms-catalogo`:** `config/settings.py` y `compose.yaml` utilizan `INVENTARIO_INTERNAL_BASE_URL=http://ms-inventario:8000`, `INVENTARIO_INTERNAL_API_KEY` e `INVENTARIO_HTTP_TIMEOUT_SECONDS`.
+> - Si Inventario no responde o devuelve existencias inconsistentes, `/api/catalogo/` responde **`HTTP 503`** (`"Las existencias no están disponibles temporalmente."`) en lugar de fabricar un stock cero. El endpoint de filtros (`/api/catalogo/filtros/`) no consulta existencias.
 
 El contrato de consumo y ejemplos están en
 `Documentacion/API/ms_catalogo_publica.md`. Las pruebas usan dobles de Identidad
-y Circulación; la prueba de integración real queda pendiente.
+e Inventario; la verificación integral entre contenedores se realiza con `scripts/verificar_catalogo_3_4.py`.
 
 ## Gateway público (3.3 — CATA08)
 
@@ -211,8 +211,8 @@ de la API interna. Incluye 14 pruebas en
 
 Instrucciones para aplicarlo desde Git Bash, verificar Nginx y probar el
 comportamiento de Angular: `Documentacion/API/ms_catalogo_gateway.md`.
-Una consulta de libros puede responder `503` hasta que Circulación implemente
-el endpoint de existencias; esto no afecta al enrutamiento.
+Una consulta de libros puede responder `503` si Inventario no está disponible;
+o no responde correctamente; esto no afecta al enrutamiento.
 
 ## Verificación y evidencia de integración (3.4 — CATA09)
 

@@ -166,7 +166,7 @@ class Verificador:
             self._registrar(nombre, FALLO, "Sin conexión HTTP: " + respuesta.problema)
             return False
         if dependencia and respuesta.status == 503:
-            self._registrar(nombre, PENDIENTE, "HTTP 503: dependencia real no disponible; verificar Identidad/Circulación")
+            self._registrar(nombre, PENDIENTE, "HTTP 503: dependencia real no disponible; verificar Identidad/Inventario")
             return False
         if respuesta.status != esperado:
             self._registrar(nombre, FALLO, f"HTTP {respuesta.status}; se esperaba {esperado}")
@@ -247,13 +247,13 @@ class Verificador:
                                 "Depende de obtener primero un listado válido")
             if completo and not respuesta.datos["results"]:
                 self._registrar("existencias_reales", PENDIENTE,
-                                "Catálogo vacío: una respuesta 200 no demuestra conexión con Circulación")
+                                "Catálogo vacío: una respuesta 200 no demuestra conexión con Inventario")
             elif completo:
                 self._registrar("existencias_reales", PASO,
-                                "Se recibieron existencias a través del gateway (confirmar origen en Circulación)")
+                                "Se recibieron existencias a través del gateway (confirmar origen en Inventario)")
             else:
                 self._registrar("existencias_reales", PENDIENTE,
-                                "No se verificaron existencias desde Circulación")
+                                "No se verificaron existencias desde Inventario")
 
             respuesta = self._peticion(self.gateway, "/api/catalogo/?solo_disponibles=true&page_size=2", token=self.lector)
 

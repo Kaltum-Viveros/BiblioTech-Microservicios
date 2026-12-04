@@ -152,7 +152,7 @@ POST /api/internal/existencias/consultar/
 X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>
 ```
 
-Conserva el formato `{"libros_ids": [...]}` → `{"existencias": [{"libro_id": ..., "stock_total": ..., "stock_disponible": ...}]}`. Pendiente de coordinar el cambio de proveedor en `ms-catalogo`.
+Conserva el formato `{"libros_ids": [...]}` → `{"existencias": [{"libro_id": ..., "stock_total": ..., "stock_disponible": ...}]}`. Integrado con `ms-catalogo`.
 
 ### 3. Ficha física de ejemplar para `ms-circulacion` (implementado)
 

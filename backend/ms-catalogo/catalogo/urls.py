@@ -1,4 +1,4 @@
-"""Rutas públicas administrativas del monolito, sin rutas de Circulación."""
+"""Rutas públicas, administrativas e internas del microservicio de Catálogo."""
 
 from django.urls import path
 

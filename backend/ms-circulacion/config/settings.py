@@ -1,4 +1,4 @@
-"""Configuración independiente del microservicio de Circulación e Inventario."""
+"""Configuración independiente del microservicio de Circulación."""
 
 import os
 

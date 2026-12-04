@@ -200,7 +200,7 @@ Si Identidad no responde o hay un error de red, los consumidores **no deben supo
 5. El consumidor comprueba `valido` y aplica sus permisos de negocio. Si necesita datos de otros usuarios referenciados por ID, utiliza la consulta individual o múltiple.
 6. El consumidor responde al frontend sin exponer la clave interna.
 
-En C06 solo se implementa el proveedor REST en Identidad. Los clientes efectivos de Catálogo y Circulación se incorporarán cuando se construyan esos microservicios.
+En C06 se implementó el proveedor REST en Identidad; actualmente `ms-catalogo`, `ms-circulacion` y `ms-inventario` consumen `/api/internal/auth/validar/`.
 
 ## 7. Dependencia futura: consulta de préstamos activos
 
@@ -217,7 +217,7 @@ Respuesta prevista:
 {"tiene_prestamos_activos": false}
 ```
 
-**Este endpoint todavía no está implementado en Circulación.** Su dirección y clave se configurarán cuando exista `ms-circulacion`. Hasta entonces, Identidad responde `503` ante un cambio de rol que exija verificar esa condición, sin persistir los cambios. No debe reemplazarse por una consulta directa a la base de Circulación.
+**Este endpoint todavía no está expuesto en `ms-circulacion`.** Aunque `ms-circulacion` ya existe con otros contratos internos, Identidad sigue respondiendo `503` ante un cambio de rol que exija verificar esta condición mientras no se implemente esa ruta específica. No debe reemplazarse por una consulta directa a `db_circulacion`.
 
 ## 8. Configuración y límites de exposición
 

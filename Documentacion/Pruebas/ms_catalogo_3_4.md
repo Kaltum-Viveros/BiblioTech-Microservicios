@@ -126,9 +126,7 @@ Solicitud: `{"libros_ids": [1, 2]}`. Respuesta: `{"existencias":
 {"libro_id":2,"stock_total":0,"stock_disponible":0}]}`. Los IDs y valores son
 ilustrativos. La configuración objetivo requiere
 `INVENTARIO_INTERNAL_API_KEY`, acordada con el equipo propietario del
-endpoint, y red Docker compartida. La implementación actual de Catálogo aún
-apunta a Circulación, por lo que esta prueba queda pendiente hasta migrar ese
-cliente.
+endpoint y red Docker compartida.
 
 Para comprobar Angular manualmente, ingresar con una cuenta autorizada,
 abrir el catálogo y verificar búsqueda por título, autor o ISBN; filtros por

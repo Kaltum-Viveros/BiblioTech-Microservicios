@@ -8,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from catalogo.clients.circulacion_client import CirculacionClient
+from catalogo.clients.inventario_client import InventarioClient
 from catalogo.models import Autor, Categoria, Libro
 from catalogo.permissions import PuedeConsultarCatalogo
 from catalogo.presentation.catalogo_serializers import (
@@ -94,10 +94,10 @@ def _bibliografia_filtrada(request):
 class CatalogoListView(CatalogoLecturaAPIView):
     def get(self, request):
         libros = _bibliografia_filtrada(request)
-        client = CirculacionClient()
+        client = InventarioClient()
         existencias = {}
         if _solo_disponibles(request):
-            # La disponibilidad pertenece a Circulación: solicitar todos los
+            # La disponibilidad pertenece a Inventario: solicitar todos los
             # candidatos por lotes ANTES de paginar para preservar el count.
             ids = list(libros.values_list("libro_id", flat=True))
             existencias = client.consultar_existencias(ids)
@@ -121,7 +121,7 @@ class CatalogoDetailView(CatalogoLecturaAPIView):
             Libro.objects.prefetch_related("autores", "categorias"),
             libro_id=libro_id,
         )
-        existencias = CirculacionClient().consultar_existencias([libro.pk])
+        existencias = InventarioClient().consultar_existencias([libro.pk])
         return Response(LibroCatalogoSerializer(
             libro, context={"existencias": existencias}
         ).data)
@@ -129,7 +129,7 @@ class CatalogoDetailView(CatalogoLecturaAPIView):
 
 class CatalogoFiltrosView(CatalogoLecturaAPIView):
     def get(self, request):
-        # Estos filtros son bibliográficos; no dependen de Circulación.
+        # Estos filtros son bibliográficos; no dependen de Inventario.
         autores = Autor.objects.order_by("nombre", "autor_id")
         categorias = Categoria.objects.order_by("nombre_categoria", "categoria_id")
         return Response({

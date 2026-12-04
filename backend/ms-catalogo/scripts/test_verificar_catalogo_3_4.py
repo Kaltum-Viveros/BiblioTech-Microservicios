@@ -179,7 +179,7 @@ class IntegracionSimuladaTests(unittest.TestCase):
         self.assertGreater(r["resumen"][app.PENDIENTE], 0)
         self.assertIn("lector_catalogo", [c["nombre"] for c in r["pruebas"]])
 
-    def test_con_lector_circulacion_503_es_pendiente(self):
+    def test_con_lector_inventario_503_es_pendiente(self):
         r = DobleVerificador(lector="lector-secreto", bibliotecario="biblio-secreto",
                             clave_interna="clave").ejecutar()
         estados = {c["nombre"]: c["estado"] for c in r["pruebas"]}

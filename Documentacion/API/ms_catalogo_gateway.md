@@ -100,8 +100,8 @@ curl -i -H 'Authorization: Bearer TOKEN_VALIDO' \
 ```
 
 Un `200` en filtros requiere Identidad operativo y bibliografía en la base.
-El listado `/api/catalogo/` también requiere Circulación: **antes de que esta
-publique existencias puede devolver 503**, y eso es el comportamiento correcto;
+El listado `/api/catalogo/` también requiere Inventario (y este consulta préstamos activos a Circulación): **si esa dependencia no está disponible
+puede devolver 503**, y eso es el comportamiento correcto;
 no confundirlo con un error de enrutamiento ni reemplazar el stock por 0.
 
 ## Restricciones pendientes para la integración completa
@@ -109,8 +109,8 @@ no confundirlo con un error de enrutamiento ni reemplazar el stock por 0.
 - Probar contra la versión real del frontend Angular los parámetros/filtros
   y el JSON; este cambio no edita Angular.
 - Comprobar el flujo real Identidad → Catálogo con un token válido.
-- Ejecutar pruebas reales de Catálogo ↔ Circulación cuando ese servicio
-  implemente `POST /api/internal/existencias/consultar/`.
+- Ejecutar pruebas reales de Catálogo ↔ Inventario contra
+  `POST /api/internal/existencias/consultar/` en entorno Docker.
 - Evitar que otros commits modifiquen el mismo bloque del gateway sin resolver
   los cambios mediante revisión o pull request.
 

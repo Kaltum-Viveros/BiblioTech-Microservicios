@@ -50,7 +50,7 @@ def adaptar(seccion, nombre, contenido):
     if (seccion, nombre) == ("repositories", "libro_repository.py"):
         contenido = quitar_nodos(contenido, "ILibroRepository", {"tiene_ejemplares"})
         contenido = quitar_nodos(contenido, "DjangoLibroRepository", {"tiene_ejemplares"})
-        # Ejemplar pertenece a Circulación y no debe importarse desde Catálogo.
+        # Ejemplar pertenece a Inventario y no debe importarse desde Catálogo.
         contenido = re.sub(
             r"(?m)^(from catalogo.models import .*?)\bEjemplar,?\s*",
             lambda m: m.group(1),
