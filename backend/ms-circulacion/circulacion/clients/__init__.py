@@ -64,18 +64,23 @@ class ReferenciaNoEncontrada(Exception):
     pass
 
 
-def obtener_referencia(base, clave, ruta, detalle):
+def obtener_referencia(base, clave, ruta, detalle=None, *, payload=None, timeout=3):
     if not base.startswith(("http://", "https://")) or len(clave) < 16:
         raise ServicioRemotoNoDisponible()
     try:
-        solicitud = Request(base.rstrip("/") + ruta, headers={"X-Internal-Service-Key": clave})
-        with urlopen(solicitud, timeout=3) as respuesta:
+        headers = {"X-Internal-Service-Key": clave}
+        data = None
+        if payload is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(payload).encode()
+        solicitud = Request(base.rstrip("/") + ruta, data=data, headers=headers)
+        with urlopen(solicitud, timeout=timeout) as respuesta:
             contenido = respuesta.read(1024 * 1024 + 1)
             if respuesta.status != 200 or len(contenido) > 1024 * 1024:
                 raise ServicioRemotoNoDisponible()
             return json.loads(contenido)
     except HTTPError as error:
-        if error.code == 404:
+        if error.code == 404 and detalle is not None:
             try:
                 datos = json.loads(error.read(1024))
             except (HTTPException, OSError, ValueError):

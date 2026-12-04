@@ -10,9 +10,11 @@ from inventario.presentation.internal_views import (
     ConsultarExistenciasInternoView,
     EjemplarInternoView,
     FichaEjemplarInternaView,
+    ResolverEjemplaresInternoView,
 )
 
 urlpatterns = [
+    path("internal/ejemplares/resolver/", ResolverEjemplaresInternoView.as_view()),
     path("internal/ejemplares/<int:ejemplar_id>/ficha/", FichaEjemplarInternaView.as_view()),
     path("ejemplares/", EjemplaresListCreateView.as_view(), name="ejemplares-list-create"),
     path("ejemplares/<int:ejemplar_id>/", EjemplarDetailView.as_view(), name="ejemplares-detail"),

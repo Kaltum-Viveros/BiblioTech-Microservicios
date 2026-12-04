@@ -3,10 +3,7 @@ from collections.abc import Mapping
 from rest_framework import serializers
 
 
-class PrestamoRegistroSerializer(serializers.Serializer):
-    usuario_id = serializers.IntegerField(min_value=1, max_value=2147483647)
-    ejemplar_id = serializers.IntegerField(min_value=1, max_value=2147483647)
-
+class CamposPermitidosSerializer(serializers.Serializer):
     def to_internal_value(self, data):
         if isinstance(data, Mapping):
             errores = {
@@ -15,6 +12,20 @@ class PrestamoRegistroSerializer(serializers.Serializer):
             if errores:
                 raise serializers.ValidationError(errores)
         return super().to_internal_value(data)
+
+
+class PrestamoRegistroSerializer(CamposPermitidosSerializer):
+    usuario_id = serializers.IntegerField(min_value=1, max_value=2147483647)
+    ejemplar_id = serializers.IntegerField(min_value=1, max_value=2147483647)
+
+
+class PrestamosAdminConsultaSerializer(CamposPermitidosSerializer):
+    q = serializers.CharField(allow_blank=True, max_length=100, default="")
+    estado = serializers.ChoiceField(
+        choices=("todos", "en_prestamo", "vencidos", "devueltos"), default="todos",
+    )
+    page = serializers.IntegerField(min_value=1, required=False)
+    page_size = serializers.IntegerField(min_value=1, max_value=50, required=False)
 
 
 class PrestamoSerializer(serializers.Serializer):

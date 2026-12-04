@@ -19,3 +19,11 @@ class ConsultarExistenciasInternoSerializer(serializers.Serializer):
                         {"libros_ids": ["Todos los identificadores deben ser enteros positivos."]}
                     )
         return super().to_internal_value(data)
+
+
+class ResolverEjemplaresInternoSerializer(serializers.Serializer):
+    ejemplares_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=2147483647),
+        allow_empty=False,
+        max_length=100,
+    )

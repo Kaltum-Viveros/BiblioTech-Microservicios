@@ -7,9 +7,11 @@ from rest_framework.views import APIView
 
 from inventario.clients.catalogo_client import CatalogoClient, CatalogoNoDisponible, LibroNoEncontradoError
 from inventario.repositories.ejemplar_repository import DjangoEjemplarRepository
+from inventario.models import Ejemplar
 from inventario.internal_permissions import IsInventarioInternalService
 from inventario.presentation.internal_serializers import (
     ConsultarExistenciasInternoSerializer,
+    ResolverEjemplaresInternoSerializer,
 )
 from inventario.services.disponibilidad_service import DisponibilidadService
 from inventario.services.ejemplar_service import EjemplarNoEncontradoError
@@ -62,4 +64,21 @@ class FichaEjemplarInternaView(InternalInventarioAPIView):
             "libro": {campo: libro[campo] for campo in ("libro_id", "titulo", "isbn")},
             "codigo_inventario": ejemplar.codigo_inventario,
             "estado": ejemplar.estado,
+        })
+
+
+class ResolverEjemplaresInternoView(InternalInventarioAPIView):
+    def post(self, request):
+        serializer = ResolverEjemplaresInternoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = list(dict.fromkeys(serializer.validated_data["ejemplares_ids"]))
+        encontrados = {
+            fila["ejemplar_id"]: fila
+            for fila in Ejemplar.objects.filter(pk__in=ids).values(
+                "ejemplar_id", "libro_id", "codigo_inventario",
+            )
+        }
+        return Response({
+            "ejemplares": [encontrados[pk] for pk in ids if pk in encontrados],
+            "no_encontrados": [pk for pk in ids if pk not in encontrados],
         })

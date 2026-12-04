@@ -1,9 +1,12 @@
+from django.utils import timezone
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from circulacion.clients import ServicioRemotoNoDisponible
-from circulacion.serializers import PrestamoRegistroSerializer, PrestamoSerializer
+from circulacion.serializers import PrestamoRegistroSerializer, PrestamoSerializer, PrestamosAdminConsultaSerializer
+from circulacion.services.historial import consultar_historial
 from circulacion.services import RecursoNoDisponible, registrar_prestamo, registrar_devolucion, registrar_pago, sanciones_personales
 from django.db import DatabaseError, transaction
 from circulacion.models import ControlEjemplar, Prestamo
@@ -35,7 +38,26 @@ class ElegibilidadView(PrestamoBaseView):
         return Response(evaluar_elegibilidad(**datos.validated_data))
 
 
+class PrestamosAdminPagination(PageNumberPagination):
+    page_size = 10
+    page_size_query_param = "page_size"
+    max_page_size = 50
+
+
 class PrestamosView(PrestamoBaseView):
+    def get(self, request):
+        parametros = PrestamosAdminConsultaSerializer(data=dict(request.query_params.items()))
+        parametros.is_valid(raise_exception=True)
+        datos = parametros.validated_data
+        paginador = PrestamosAdminPagination()
+        resultados, resumen = consultar_historial(
+            datos["estado"], datos["q"], timezone.localdate(),
+            lambda prestamos: paginador.paginate_queryset(prestamos, request, view=self),
+        )
+        respuesta = paginador.get_paginated_response(resultados)
+        respuesta.data["resumen"] = resumen
+        return respuesta
+
     def post(self, request):
         datos = PrestamoRegistroSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
