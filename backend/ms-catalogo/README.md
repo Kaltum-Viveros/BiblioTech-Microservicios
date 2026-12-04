@@ -179,19 +179,16 @@ Rutas de lectura con token Bearer validado mediante Identidad:
 - `GET /api/catalogo/{libro_id}/` — detalle de una obra.
 - `GET /api/catalogo/filtros/` — autores y categorías para controles del frontend.
 
-Cada obra incorpora `stock_total` y `stock_disponible` obtenidos mediante un
-único contrato REST interno de **Circulación**, sin tablas ni FKs entre servicios.
+Cada obra incorpora `stock_total` y `stock_disponible` obtenidos mediante el
+contrato REST interno `POST /api/internal/existencias/consultar/`, sin tablas ni FKs entre servicios.
 `GET /api/catalogo/` hace una llamada por página; con filtro de disponibilidad
 solicita las existencias de todos los candidatos en lotes de 100 antes de paginar.
 La paginación por defecto es 10 (`page_size` opcional hasta 100).
 
-Configurar para `ms-catalogo` en Compose (o entorno equivalente):
-`CIRCULACION_INTERNAL_BASE_URL`, `CIRCULACION_INTERNAL_API_KEY` (mínimo 16
-caracteres), `CIRCULACION_HTTP_TIMEOUT_SECONDS`. La clave pertenece a la API
-interna de **Circulación**: coordinarla con su equipo y no subirla a Git.
-Hasta que Circulación exponga ese contrato, las páginas de libros no vacías
-responderán `503`, nunca una existencia fabricada de cero. El endpoint de
-filtros puede responder aun sin Circulación.
+> **Arquitectura definitiva vs estado actual en código:**
+> - **Arquitectura definitiva (4 microservicios):** el propietario de los ejemplares físicos y proveedor definitivo de existencias es **`ms-inventario`** (`http://ms-inventario:8000/api/internal/existencias/consultar/`, ya implementado).
+> - **Configuración actualmente implementada en `ms-catalogo`:** `config/settings.py` y `compose.yaml` todavía utilizan `CIRCULACION_INTERNAL_BASE_URL` (apuntando a `http://ms-circulacion:8000`) y `CIRCULACION_INTERNAL_API_KEY`.
+> - **Modificación pendiente:** actualizar la configuración y cliente de `ms-catalogo` hacia `ms-inventario`. Mientras tanto, `/api/catalogo/` responde **`HTTP 503`** (`"Las existencias no están disponibles temporalmente."`) en lugar de fabricar un stock cero. El endpoint de filtros (`/api/catalogo/filtros/`) sí responde `200 OK`.
 
 El contrato de consumo y ejemplos están en
 `Documentacion/API/ms_catalogo_publica.md`. Las pruebas usan dobles de Identidad
@@ -231,6 +228,6 @@ docker compose exec -T ms-catalogo \
 
 La herramienta registra `APROBADO`, `FALLIDO` o `PENDIENTE`: no convierte
 una dependencia inactiva en una prueba exitosa. Requiere tokens **reales** de
-Identidad para completar los roles y una Circulación operativa con ejemplares
+Identidad para completar los roles y la integración con **Inventario** (`ms-inventario`, propietario de los ejemplares)
 para verificar existencias. Documentación, comandos para pasar tokens por
 stdin sin mostrarlos y matriz de cierre: `Documentacion/Pruebas/ms_catalogo_3_4.md`.

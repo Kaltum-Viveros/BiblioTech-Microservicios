@@ -21,7 +21,7 @@ Todas las rutas administrativas exigen:
 | `GET` | `/api/ejemplares/` | Operativo (consulta lote de libros en Catálogo) | `IsAuthenticated`, `IsBibliotecario` |
 | `POST` | `/api/ejemplares/` | Operativo (valida existencia real del libro en Catálogo) | `IsAuthenticated`, `IsBibliotecario` |
 | `GET` | `/api/ejemplares/{ejemplar_id}/` | Operativo (enriquece `libro` vía Catálogo) | `IsAuthenticated`, `IsBibliotecario` |
-| `PATCH` | `/api/ejemplares/{ejemplar_id}/` | **Parcial:** permite reactivar (`MANTENIMIENTO`/`BAJA` → `ACTIVO`) y confirmar el mismo estado actual (`200`); transiciones hacia `MANTENIMIENTO` o `BAJA` bloqueadas con `HTTP 503` hasta integrar Circulación | `IsAuthenticated`, `IsBibliotecario` |
+| `PATCH` | `/api/ejemplares/{ejemplar_id}/` | Operativo: valida préstamos activos en `ms-circulacion` (`RN-04`, devuelve `400` si hay préstamo activo, `503` si Circulación no responde) | `IsAuthenticated`, `IsBibliotecario` |
 | `DELETE` | `/api/ejemplares/{ejemplar_id}/` | No implementado (`HTTP 405 Method Not Allowed`) | — |
 
 ### Filtros y paginación en `GET /api/ejemplares/`
@@ -84,12 +84,12 @@ Respuesta (`HTTP 201 Created`, asigna `ACTIVO` por defecto si se omite `estado`)
 - `POST /api/ejemplares/` valida existencia real del libro mediante `GET /api/internal/libros/{libro_id}/` (`404` de Catálogo → `HTTP 400`; fallo o timeout → `HTTP 503` sin crear registros).
 - `GET /api/ejemplares/` resuelve los metadatos bibliográficos de toda la página en una sola llamada por lote mediante `POST /api/internal/libros/resolver/`.
 
-### Operaciones bloqueadas por contratos pendientes de Circulación
+### Reglas de cambio de estado y limitaciones vigentes
 
-1. **`PATCH /api/ejemplares/{ejemplar_id}/` hacia `MANTENIMIENTO` o `BAJA`:** bloqueado de forma segura devolviendo **`HTTP 503`** porque **RN-04** exige comprobar en `ms-circulacion` que el ejemplar no tenga un préstamo activo en curso.
-2. **Eliminación física de ejemplares:** prohibida por **RN-04** / **RN-20** (`DELETE` responde `HTTP 405`; incluso en capa de servicios `eliminar_ejemplar` rechaza la operación con `503` mientras no exista consulta de historial en Circulación).
+1. **`PATCH /api/ejemplares/{ejemplar_id}/` hacia `MANTENIMIENTO` o `BAJA`:** consulta `POST /api/internal/prestamos/verificar-cambio-estado/` en `ms-circulacion`. Rechaza con `HTTP 400` (`RN-04`) si tiene préstamo activo y falla cerrado con `HTTP 503` si Circulación no está disponible o hay registro de préstamo en curso.
+2. **Eliminación física de ejemplares:** prohibida por **RN-04** / **RN-20** (`DELETE` responde `HTTP 405`; en capa de servicios `eliminar_ejemplar` responde `503`).
 3. **Sustitución de `libro_id` o `codigo_inventario` vía `PATCH`:** rechazada con `HTTP 400` por contrato (`EjemplarCambioEstadoSerializer` admite únicamente `estado`).
-4. **Cálculo de disponibilidad real y existencias por libro:** pendiente hasta integrar la consulta de préstamos activos desde `ms-circulacion`; nunca se asume que `estado="ACTIVO"` equivale a disponible para préstamo.
+4. **Cálculo de disponibilidad real y existencias por libro:** implementado mediante `CirculacionClient` (`POST /api/internal/prestamos/activos/consultar/`); nunca se asume que `estado="ACTIVO"` equivale a disponible para préstamo.
 
 ## Datos de demostración (`seed_inventario_demo`)
 
@@ -154,11 +154,26 @@ X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>
 
 Conserva el formato `{"libros_ids": [...]}` → `{"existencias": [{"libro_id": ..., "stock_total": ..., "stock_disponible": ...}]}`. Pendiente de coordinar el cambio de proveedor en `ms-catalogo`.
 
-### 3. Consulta de préstamos activos requerida a `ms-circulacion` (pendiente)
+### 3. Ficha física de ejemplar para `ms-circulacion` (implementado)
+
+```http
+GET /api/internal/ejemplares/{ejemplar_id}/ficha/[?bloquear=1]
+X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>
+```
+
+### 4. Resolución en lote de ejemplares para `ms-circulacion` (implementado)
+
+```http
+POST /api/internal/ejemplares/resolver/
+X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>
+```
+
+### 5. Contratos consumidos desde `ms-circulacion` (implementado)
 
 ```http
 POST /api/internal/prestamos/activos/consultar/
+POST /api/internal/prestamos/verificar-cambio-estado/
 X-Internal-Service-Key: <CIRCULACION_INTERNAL_API_KEY>
 ```
 
-Solicitud `{"ejemplares_ids": [1, 2]}` → `{"prestamos_activos": [{"ejemplar_id": 1, "tiene_prestamo_activo": true}, ...]}`. Mientras Circulación no exponga este contrato, los endpoints internos de Inventario fallan cerrados (`503`) al evaluar ejemplares `ACTIVO`.
+Ver detalle completo en [ms_inventario_interna.md](../../Documentacion/API/ms_inventario_interna.md).

@@ -145,16 +145,18 @@ En la fase actual solo Identidad tiene rutas públicas registradas en Nginx. Las
 }
 ```
 
-Ejemplos:
+Ejemplos de rutas no asignadas o aún no expuestas en el Gateway:
 
-- `GET /api/catalogo/`
-- `GET /api/libros/`
-- `GET /api/ejemplares/`
-- `GET /api/prestamos/`
-- `GET /api/sanciones/`
+- `GET /api/usuarios/{usuario_id}/sanciones/` (aún no enrutada en Nginx)
 - `GET /api/`
 
-Esta respuesta es **esperada mientras `ms-catalogo` y `ms-circulacion` no estén implementados**. No significa que el monolito deba volver a ejecutarse. Las pantallas Angular correspondientes conservarán sus llamadas, que serán atendidas cuando los nuevos microservicios se incorporen al gateway.
+Las rutas públicas de los cuatro microservicios actualmente enrutadas en `infra/nginx/default.conf` son:
+- **Identidad (`identidad_publica` → `ms-identidad:8000`):** `/health/live/`, `/health/ready/`, `/api/auth/{login,logout,me,access/{bibliotecario,lector}}/`, `/api/usuarios/`, `/api/usuarios/{id}/`, `/api/roles/`.
+- **Catálogo (`ms-catalogo:8000`):** `/api/libros/`, `/api/autores/`, `/api/categorias/`, `/api/catalogo/` (con redirecciones `308` sin barra final).
+- **Inventario (`inventario_publico` → `ms-inventario:8000`):** `/api/ejemplares/`, `/api/ejemplares/{id}/` (con redirección `308` relativa en `/api/ejemplares`).
+- **Circulación (`ms-circulacion:8000`):** `/api/prestamos/`, `/api/prestamos/seleccion/usuarios/`, `/api/prestamos/elegibilidad/`, `/api/prestamos/{id}/devolucion/`, `/api/devoluciones/prestamos-activos/`, `/api/sanciones/`, `/api/sanciones/{id}/`, `/api/sanciones/{id}/pago/`.
+
+Todas las rutas hacia `/internal/` y `/api/internal/` permanecen bloqueadas con `HTTP 404` y Nginx limpia `X-Internal-Service-Key` en los proxies públicos.
 
 ## 8. Errores HTTP y disponibilidad
 
@@ -270,7 +272,7 @@ La colección contiene **82 peticiones**, organizadas en seis carpetas. Requiere
 
 ## 11. Evolución del gateway
 
-Cuando se implementen `ms-catalogo` y `ms-circulacion`, se añadirán upstreams y reglas de enrutamiento específicas manteniendo:
+Al incorporar o ampliar rutas de los cuatro microservicios (`ms-identidad`, `ms-catalogo`, `ms-circulacion`, `ms-inventario`), se mantienen:
 
 1. Las URL públicas ya utilizadas por Angular.
 2. La propiedad de cada ruta en su microservicio correspondiente.

@@ -2,52 +2,59 @@
 
 Proyecto académico de **Arquitectura de Software** para la gestión de usuarios, catálogo bibliográfico y circulación de ejemplares. El sistema original se desarrolló con Angular, Django REST Framework y MySQL; la rama `dev` está en proceso de migración a una **arquitectura de microservicios con bases de datos independientes y comunicación REST**.
 
-> **Estado de esta etapa:** el **microservicio de Identidad** y su enrutamiento público mediante Nginx están implementados. **Catálogo y Circulación todavía no están desplegados como microservicios**. Por tanto, las pantallas de Angular relacionadas con esos módulos pueden mostrar errores de carga (HTTP 404) hasta que se complete su migración. El frontend original se mantiene sin cambios.
+> **Arquitectura definitiva (4 microservicios):** BiblioTech opera con **cuatro microservicios independientes** (`ms-identidad`, `ms-catalogo`, `ms-circulacion` y `ms-inventario`), cada uno con su propia base de datos MySQL 8.4 (`db_identidad`, `db_catalogo`, `db_circulacion`, `db_inventario`), expuestos tras el API Gateway Nginx (`http://localhost:8000`) para Angular (`http://localhost:4200`). Ver decisión formal en [ADR 0001](../ADR/0001_separacion_circulacion_inventario.md).
 
 ## 1. Alcance y estado de implementación
 
-| Componente | Estado en `dev` | Responsabilidad |
-|---|---|---|
-| `ms-identidad` | **Implementado** | Autenticación, sesiones, roles, usuarios y consultas REST internas |
-| `db-identidad` | **Implementado** | Base MySQL exclusiva de Identidad (`db_identidad`) |
-| `api_gateway` | **Implementado para Identidad** | Punto de entrada Nginx, enrutamiento público y protección de rutas internas |
-| `frontend` | **Conservado** | Interfaz Angular original, sin reescribir sus servicios HTTP |
-| `ms-catalogo` | **Pendiente** | Libros, autores, categorías, ejemplares y consultas de catálogo |
-| `ms-circulacion` | **Pendiente** | Préstamos, devoluciones, sanciones, pagos y reglas relacionadas |
+| Componente | Estado en `dev` | Base / Red | Responsabilidad |
+|---|---|---|---|
+| `ms-identidad` | **Implementado** | `db_identidad` / `datos_identidad` | Usuarios, roles, autenticación, autorización, sesiones, tokens y búsqueda de lectores |
+| `ms-catalogo` | **Implementado** *(existencias pendientes de apuntar a Inventario)* | `db_catalogo` / `datos_catalogo` | Libros, autores, categorías, información bibliográfica y catálogo público |
+| `ms-circulacion` | **Implementado** | `db_circulacion` / `datos_circulacion` | Préstamos, elegibilidad, devoluciones, sanciones, pagos, bloqueos e historiales |
+| `ms-inventario` | **Implementado** | `db_inventario` / `datos_inventario` | Ejemplares físicos (`Ejemplar`), códigos únicos, estados físicos, disponibilidad y cálculo de existencias |
+| `api_gateway` | **Operativo** | Red `api` | Entrada pública Nginx (`8000`), reenvío Bearer, CORS y bloqueo `/api/internal/` (`404`) |
+| `frontend` | **Operativo** | Red `api` | Interfaz Angular (`4200`) |
 
-**Funcionalidades disponibles en esta etapa:** inicio y cierre de sesión; token Bearer opaco; consulta de la sesión; permisos para estudiante, docente y bibliotecario; listado, registro y modificación de usuarios; consulta de roles; validación de tokens y resolución de usuarios mediante una API interna protegida.
+**Integración todavía pendiente en código:** `ms-catalogo` continúa configurado con `CIRCULACION_INTERNAL_BASE_URL=http://ms-circulacion:8000` para consultar existencias, por lo que `/api/catalogo/` devuelve `503` hasta actualizarlo hacia `ms-inventario`.
 
-**Dependencia todavía pendiente:** promover a bibliotecario a un usuario existente requiere consultar a Circulación para comprobar que no tenga préstamos activos. Como Circulación aún no está disponible, Identidad responde `503` para ese cambio cuando no puede efectuar la verificación, sin guardar la actualización. Las demás operaciones admitidas de gestión de usuarios continúan disponibles.
+## 2. Arquitectura y persistencia
 
-## 2. Arquitectura
+```mermaid
+flowchart LR
+    UI["Angular (4200)"] -->|HTTP JSON Bearer| GW["Nginx API Gateway (8000)"]
+    GW -->|"/api/auth/, /api/usuarios/, /api/roles/"| ID["ms-identidad (18081)"]
+    GW -->|"/api/libros/, /api/autores/, /api/categorias/, /api/catalogo/"| CAT["ms-catalogo (18082)"]
+    GW -->|"/api/prestamos/, /api/devoluciones/, /api/sanciones/"| CIRC["ms-circulacion (18083)"]
+    GW -->|"/api/ejemplares/"| INV["ms-inventario (18084)"]
 
-```text
-                    Navegador / Angular
-                    http://localhost:4200
-                             |
-                             | HTTP / JSON / Bearer
-                             v
-                    Nginx API Gateway
-                    http://localhost:8000
-                             |
-                             | Rutas públicas de Identidad
-                             v
-                    ms-identidad (Django)
-                    Puerto interno: 8000
-                             |
-                             | Django ORM
-                             v
-                    db-identidad (MySQL 8.4)
-                    Volumen: identidad_mysql_data
+    ID --> DBID[("db_identidad")]
+    CAT --> DBCAT[("db_catalogo")]
+    CIRC --> DBCIRC[("db_circulacion")]
+    INV --> DBINV[("db_inventario")]
 
-       Próximos microservicios: ms-catalogo y ms-circulacion
-       Consultarán Identidad por REST en la red Docker `api`.
-       Cada uno tendrá su propia base de datos.
+    INV -.->|"REST: libros"| CAT
+    INV -.->|"REST: tokens y préstamos activos"| ID
+    INV -.->|"REST: préstamos activos"| CIRC
+    CIRC -.->|"REST: disponibilidad, ficha y resolver"| INV
+    CIRC -.->|"REST: tokens y lectores"| ID
+    CAT -.->|"REST: tokens"| ID
+    CAT -.->|"REST existencias (pendiente apuntar a Inventario)"| INV
 ```
 
-El código del **monolito de referencia** permanece en `backend/`, pero **no se ejecuta en el `compose.yaml` actual**. No se deben compartir tablas, relaciones ORM ni claves foráneas entre bases de diferentes microservicios. La comunicación entre servicios se realiza mediante contratos HTTP REST.
+```mermaid
+erDiagram
+    DB_IDENTIDAD_Usuario ||--o{ DB_IDENTIDAD_TokenAcceso : "local"
+    DB_IDENTIDAD_Rol ||--o{ DB_IDENTIDAD_Usuario : "local"
+    DB_CATALOGO_Libro ||--o{ DB_CATALOGO_LibroAutor : "local"
+    DB_CATALOGO_Autor ||--o{ DB_CATALOGO_LibroAutor : "local"
+    DB_CATALOGO_Libro ||--o{ DB_CATALOGO_CategoriaLibro : "local"
+    DB_CATALOGO_Categoria ||--o{ DB_CATALOGO_CategoriaLibro : "local"
+    DB_CIRCULACION_Prestamo ||--o{ DB_CIRCULACION_Sancion : "local"
+```
 
-La red Docker `api` conecta los servicios HTTP. La red `datos_identidad` es interna y conecta únicamente Identidad con su base MySQL.
+> Las relaciones entre microservicios (`Ejemplar.libro_id` → `Libro`, `Prestamo.ejemplar_id` → `Ejemplar`, `Prestamo.usuario_id` → `Usuario`) son **referencias lógicas por ID**, nunca claves foráneas físicas entre bases independientes.
+
+El código del **monolito de referencia** permanece en `backend/biblioteca/`, pero **no se ejecuta en el `compose.yaml` actual**. Las redes internas `datos_identidad`, `datos_catalogo`, `datos_circulacion` y `datos_inventario` aíslan cada MySQL; los cuatro servicios y Nginx se comunican por la red `api`.
 
 ## 3. Tecnologías
 
@@ -95,10 +102,13 @@ Se necesita **Git**, **Docker Desktop** (o Docker Engine con Compose v2) y acces
 | API Gateway | `http://localhost:8000/` | Entrada pública del backend |
 | API pública de Identidad | `http://localhost:8000/api/` | Requiere ruta concreta |
 | Health de Identidad | `http://localhost:8000/health/ready/` | Responde `200` si MySQL está disponible |
-| Identidad directa | `http://localhost:18081/` | Solo `127.0.0.1`, para depuración local |
-| MySQL Identidad | Puerto `3306` **solo dentro de Docker** | No se publica en el equipo anfitrión |
+| Identidad directa | `http://localhost:18081/` | Solo `127.0.0.1`, para depuración local de `ms-identidad` |
+| Catálogo directo | `http://localhost:18082/` | Solo `127.0.0.1`, para depuración local de `ms-catalogo` |
+| Circulación directa | `http://localhost:18083/` | Solo `127.0.0.1`, para depuración local de `ms-circulacion` |
+| Inventario directo | `http://localhost:18084/` | Solo `127.0.0.1`, para depuración local de `ms-inventario` |
+| Bases MySQL (`db_*`) | Puerto `3306` **solo dentro de Docker** | No se publican en el equipo anfitrión |
 
-Los puertos locales **4200, 8000 y 18081** deben estar disponibles. La raíz `/api/` no es una página web y puede devolver `404`; utiliza un endpoint específico.
+Los puertos locales **4200, 8000, 18081, 18082, 18083 y 18084** deben estar disponibles. La raíz `/api/` no es una página web y puede devolver `404`; utiliza un endpoint específico.
 
 ## 6. Instalación desde cero (rama `dev`)
 
@@ -336,20 +346,25 @@ docker compose down
 
 **No uses `docker compose down -v`** si necesitas conservar `db_identidad`; esa opción elimina también el volumen persistente.
 
-## 12. Documentación del proyecto
+## 12. Trazabilidad de requisitos y reglas de negocio
 
-- [Índice de contratos REST](Documentacion/API/README.md).
-- [API externa de Identidad](Documentacion/API/ms_identidad_externa.md).
-- [API interna de Identidad](Documentacion/API/ms_identidad_interna.md).
-- [Contrato del API Gateway](Documentacion/API/gateway.md).
-- [Colección unificada de Identidad](Documentacion/Postman/BiblioTech_MS_Identidad.postman_collection.json).
-- [Contratos históricos de préstamos](Documentacion/API/prestamos.md) y [catálogo](Documentacion/API_catalogo.md).
-- [Documentación y diagramas de microservicios](Documentacion/Documentacion%20microservicios/).
-- [Diagramas de flujo](Documentacion/DiagramasDeFlujo/).
-- [Diagramas de navegación](Documentacion/DiagramasDeNavegacion/).
-- [Prototipos de interfaz](Documentacion/PrototipoUI/).
+| Requisito | Reglas relacionadas | Microservicio(s) responsable(s) |
+|---|---|---|
+| **RF1** Gestión de ejemplares | RN-01 a RN-05, RN-08, RN-19, RN-20 | `ms-catalogo` (RN-01, RN-19), `ms-inventario` (RN-02 a RN-05), `ms-circulacion` (RN-04 consulta préstamo activo), `ms-identidad` (RN-08 roles) |
+| **RF2** Usuarios y roles | RN-07, RN-08, RN-20 | `ms-identidad` (coordinado con `ms-circulacion` si cambia rol con préstamos activos) |
+| **RF3** Préstamos | RN-02 a RN-05, RN-09 a RN-12, RN-20 | `ms-circulacion` (RN-09 a RN-12), `ms-inventario` (RN-02 a RN-05 disponibilidad/estado), `ms-identidad` (rol/lector) |
+| **RF4** Devoluciones y sanciones | RN-10, RN-13 a RN-18, RN-20 | `ms-circulacion` (lectura opcional de estado en `ms-inventario` al devolver) |
+| **RF5** Consulta del catálogo | RN-01, RN-06, RN-19 | `ms-catalogo` (fichas y filtros) + `ms-inventario` (stock total/disponible; integración en código pendiente) |
 
-Los contratos de las funciones aún no migradas describen el **sistema original** y se conservarán como referencia para implementar Catálogo y Circulación.
+## 13. Documentación del proyecto
+
+- [Decisión arquitectónica ADR 0001 (4 microservicios)](../ADR/0001_separacion_circulacion_inventario.md).
+- [API externa de Identidad](ms_identidad_externa.md) y [API interna de Identidad](ms_identidad_interna.md).
+- [API pública de Catálogo](ms_catalogo_publica.md), [interna](ms_catalogo_interna.md), [gateway](ms_catalogo_gateway.md) y [existencias](../API_catalogo.md).
+- [API interna de Inventario](ms_inventario_interna.md) y [API interna de Circulación](ms_circulacion_interna.md).
+- [Contrato del API Gateway](gateway.md).
+- Contratos funcionales originales: [libros y ejemplares](libros_ejemplares.md), [préstamos](prestamos.md), [devoluciones](devoluciones.md), [sanciones](sanciones.md), [mis préstamos](mis_prestamos.md), [mis sanciones](mis_sanciones.md).
+- Antecedentes históricos: [Reglas de negocio (PDF)](../Reglas_de_negocio_Biblioteca.docx%20.pdf), [documentación de diseño inicial](../Documentacion%20microservicios/), [diagramas en capas](../diagramas%20arq%20en%20capas/), [diagramas de flujo](../DiagramasDeFlujo/), [navegación](../DiagramasDeNavegacion/) y [prototipos UI](../PrototipoUI/).
 
 ## 13. Alcance del despliegue
 

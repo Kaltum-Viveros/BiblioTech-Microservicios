@@ -1,9 +1,9 @@
 # Contratos internos REST y concurrencia — Microservicio de Inventario
 
 **Estado:**
-- Endpoints internos de `ms-inventario`: **implementados** (verificados con pruebas automatizadas y mocks de Circulación).
-- Endpoint requerido a `ms-circulacion` (`POST /api/internal/prestamos/activos/consultar/`): **propuesto y pendiente de aprobación e implementación** por el responsable de Circulación.
-- Cambio de proveedor de existencias en `ms-catalogo` (`ms-circulacion` → `ms-inventario`): **propuesto y pendiente de coordinación** con el responsable de Catálogo.
+- Endpoints internos de `ms-inventario`: **implementados** (`ejemplares/{id}/`, `existencias/consultar/`, `ejemplares/{id}/ficha/`, `ejemplares/resolver/`).
+- Endpoint interno de `ms-circulacion` (`POST /api/internal/prestamos/activos/consultar/` y `POST /api/internal/prestamos/verificar-cambio-estado/`): **implementados**.
+- Cambio de proveedor de existencias en `ms-catalogo` (`ms-circulacion` → `ms-inventario`): **pendiente en código de Catálogo**.
 
 ---
 
@@ -85,11 +85,79 @@ Calcula `stock_total` y `stock_disponible` por lote de libros, conservando exact
 
 ---
 
-## 4. Contrato requerido por Inventario a Circulación (pendiente)
+## 4. Endpoints adicionales de Inventario para Circulación (implementados)
 
-### `POST /api/internal/prestamos/activos/consultar/`
+### `GET /api/internal/ejemplares/{ejemplar_id}/ficha/`
 
-Permite a `ms-inventario` consultar en un solo viaje por lote (hasta 100 ejemplares) cuáles copias tienen un préstamo activo (`fecha_devolucion` nula, sin importar si está vencido).
+Obtiene la ficha física del ejemplar enriquecida con los metadatos básicos del libro desde `ms-catalogo`. Admite el parámetro de consulta `?bloquear=1` para ejecutar `select_for_update()` sobre `Ejemplar` mientras se coordina un registro de préstamo.
+
+**Respuesta `200 OK`:**
+
+```json
+{
+  "ejemplar_id": 1,
+  "libro_id": 1,
+  "libro": {
+    "libro_id": 1,
+    "titulo": "Título del libro",
+    "isbn": "9780000000001"
+  },
+  "codigo_inventario": "CATDEMO01-1",
+  "estado": "ACTIVO"
+}
+```
+
+- **Errores:** `403` (clave interna inválida/ausente), `404` (`{"detail": "Ejemplar no encontrado."}`), `503` (Catálogo no disponible).
+
+### `POST /api/internal/ejemplares/resolver/`
+
+Resuelve en lote (1 a 100 enteros positivos) los datos básicos de múltiples ejemplares para listados administrativos de Circulación.
+
+**Solicitud:**
+
+```json
+{
+  "ejemplares_ids": [1, 2, 999]
+}
+```
+
+**Respuesta `200 OK`:**
+
+```json
+{
+  "ejemplares": [
+    {
+      "ejemplar_id": 1,
+      "libro_id": 1,
+      "codigo_inventario": "CATDEMO01-1",
+      "estado": "ACTIVO"
+    }
+  ],
+  "no_encontrados": [999]
+}
+```
+
+---
+
+## 5. Contratos requeridos por Inventario a Circulación (implementados)
+
+### `POST /api/internal/prestamos/activos/consultar/` y `POST /api/internal/prestamos/verificar-cambio-estado/`
+
+Permiten a `ms-inventario` consultar si los ejemplares tienen un préstamo activo (`fecha_devolucion` nula, sin importar si está vencido). `verificar-cambio-estado/` además intenta `select_for_update(nowait=True)` sobre `ControlEjemplar` para un solo `ejemplar_id`, devolviendo `503 {"detail": "Registro de préstamo en curso."}` si hay un préstamo concurrente en curso.
+
+```mermaid
+sequenceDiagram
+    participant INV as ms-inventario
+    participant CIRC as ms-circulacion
+
+    INV->>CIRC: POST /api/internal/prestamos/verificar-cambio-estado/ (ejemplar_id)
+    CIRC-->>INV: 200 OK {prestamos_activos: [{ejemplar_id, tiene_prestamo_activo}]}
+    alt tiene_prestamo_activo == true
+        INV-->>INV: Rechaza PATCH con 400 (RN-04)
+    else Circulacion no disponible o bloqueo en curso
+        INV-->>INV: Falla cerrado con 503 sin mutar estado
+    end
+```
 
 **Cabeceras:** `X-Internal-Service-Key: <CIRCULACION_INTERNAL_API_KEY>`, `Content-Type: application/json`.
 
@@ -113,32 +181,15 @@ Permite a `ms-inventario` consultar en un solo viaje por lote (hasta 100 ejempla
 }
 ```
 
-Debe incluir una entrada explícita para **todos** los `ejemplares_ids` solicitados; las omisiones se tratan como error de contrato (`503`). Ante indisponibilidad de Circulación, Inventario **nunca** asume `tiene_prestamo_activo = false`.
+Ante indisponibilidad de Circulación o respuesta incompleta, Inventario **nunca** asume `tiene_prestamo_activo = false` y responde `HTTP 503`.
 
 ---
 
-## 5. Estrategia propuesta de concurrencia distribuida
+## 6. Concurrencia distribuida: implementación actual y propuesta futura
 
 En bases de datos separadas (`db_inventario` y `db_circulacion`), `transaction.atomic()` + `select_for_update()` en un solo servicio **no** protege operaciones concurrentes en el otro servicio.
 
-### Mecanismo propuesto (reserva atómica con TTL e idempotencia)
-
-1. **Propiedad de la exclusión mutua:** `ms-inventario` controla la exclusión sobre cada `ejemplar_id` mediante una tabla local `ReservaEjemplar` (con restricción de unicidad para reserva activa por ejemplar y TTL corto, p. ej. 30 s) bajo `select_for_update()`.
-2. **Registro de préstamo (dos préstamos simultáneos sobre el mismo ejemplar):**
-   - `ms-circulacion` solicita `POST /api/internal/ejemplares/{ejemplar_id}/reservar/` enviando `idempotency_key` antes de insertar el `Prestamo`.
-   - Dos solicitudes concurrentes compiten por el bloqueo de fila en `db_inventario`: solo una crea la reserva (`200`), la segunda recibe `409 Conflict`.
-   - `ms-circulacion` inserta el `Prestamo` usando su propia clave idempotente y confirma o libera la reserva (`confirmar-reserva` / `liberar-reserva`).
-3. **Cambio concurrente a `MANTENIMIENTO` o `BAJA`:**
-   - `ms-inventario` bloquea la fila de `Ejemplar` (`select_for_update()`), verifica ausencia de reserva activa en `db_inventario` y consulta préstamos activos en `ms-circulacion` antes de actualizar el estado.
-4. **Fallos, timeouts, reconciliación e idempotencia:**
-   - Si `ms-circulacion` falla tras reservar y antes de intentar crear el préstamo, llama explícitamente a `liberar-reserva` (compensación).
-   - **Regla de seguridad ante incertidumbre:** el vencimiento del TTL de una reserva **nunca** debe liberar automáticamente el ejemplar como disponible si existe incertidumbre sobre si el préstamo llegó a registrarse en `db_circulacion` (por ejemplo, timeout o caída de red tras enviar la escritura).
-   - Al vencer el TTL sin confirmación ni liberación explícita, la reserva pasa a estado pendiente de reconciliación (bloqueada y no reutilizable) hasta que un proceso de reconciliación consulte a `ms-circulacion` (usando `idempotency_key` y/o préstamos activos) y confirme con certeza si el préstamo fue registrado o no; solo si se confirma que no existe préstamo se libera la reserva.
-   - Si `ms-circulacion` reintenta por timeout, la `idempotency_key` evita reservas y préstamos duplicados.
-5. **Devoluciones:** `ms-circulacion` registra `fecha_devolucion` atómicamente en `db_circulacion`; la disponibilidad en Inventario se refleja de inmediato al consultar préstamos activos sin almacenar `PRESTADO`.
-
-### Cambios requeridos en Circulación y pruebas necesarias
-
-- **Cambios en `ms-circulacion`:** implementar `POST /api/internal/prestamos/activos/consultar/`, usar `idempotency_key` en préstamos y consumir el flujo reservar/confirmar/liberar.
-- **Pruebas que demostrarán la solución:** pruebas multihilo reales (`TransactionTestCase` / hilos HTTP concurrentes) para doble préstamo simultáneo, préstamo concurrente con `PATCH` a `MANTENIMIENTO`/`BAJA` y expiración/compensación de reservas fallidas.
-- **Estado actual:** hasta que Circulación implemente estos contratos, las transiciones hacia `MANTENIMIENTO` y `BAJA` permanecen bloqueadas con `HTTP 503`.
+- **Mecanismo actualmente implementado en `dev`:**
+  - `ms-circulacion` mantiene `ControlEjemplar`, `UNIQUE(ejemplar_activo_id)` en `Prestamo` y consulta `/api/internal/ejemplares/{id}/ficha/?bloquear=1` al registrar préstamos.
+  - `ms-inventario` bloquea `Ejemplar` (`select_for_update()`) y consulta `/api/internal/prestamos/verificar-cambio-estado/` (con `nowait=True` sobre `ControlEjemplar`) antes de cambiar a `MANTENIMIENTO` o `BAJA`.
+- **Propuesta futura si se requiere reserva explícita con compensación:** tabla `ReservaEjemplar` con `TTL`, `idempotency_key` y reconciliación ante incertidumbre (sin liberar automáticamente por TTL si existe duda sobre si el préstamo se registró en `db_circulacion`). La validación multihilo integral en el entorno conjunto permanece pendiente.
