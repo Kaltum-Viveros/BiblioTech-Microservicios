@@ -24,12 +24,12 @@ def texto_busqueda(texto):
 
 
 class ReferenciasHistorial:
-    def __init__(self, usuarios_ids, ejemplares_ids):
-        self.usuarios = resolver_usuarios(usuarios_ids)
+    def __init__(self, usuarios_ids, ejemplares_ids, *, ficha_usuario=False):
+        self.usuarios = resolver_usuarios(usuarios_ids, ficha=ficha_usuario)
         self.ejemplares = resolver_ejemplares(ejemplares_ids)
         self.libros = resolver_libros(ejemplar["libro_id"] for ejemplar in self.ejemplares.values())
 
-    def filtrar(self, prestamos, termino):
+    def coincidencias(self, termino, *, devoluciones=False):
         texto = texto_busqueda(termino)
         usuarios_ids = [
             pk for pk, usuario in self.usuarios.items()
@@ -37,26 +37,37 @@ class ReferenciasHistorial:
         ]
         libros_ids = {
             pk for pk, libro in self.libros.items()
-            if any(texto in texto_busqueda(libro[campo]) for campo in ("titulo", "isbn"))
+            if not devoluciones and any(texto in texto_busqueda(libro[campo]) for campo in ("titulo", "isbn"))
         }
         ejemplares_ids = [
             pk for pk, ejemplar in self.ejemplares.items()
             if ejemplar["libro_id"] in libros_ids
             or texto in texto_busqueda(ejemplar["codigo_inventario"])
         ]
+        return usuarios_ids, ejemplares_ids
+
+    def filtrar(self, prestamos, termino, *, devoluciones=False):
+        usuarios_ids, ejemplares_ids = self.coincidencias(termino, devoluciones=devoluciones)
         condicion = Q(usuario_id__in=usuarios_ids) | Q(ejemplar_id__in=ejemplares_ids)
-        if termino.isdecimal() and len(termino) <= 9:
+        es_folio = (
+            termino.isascii() and termino.isdecimal() and len(termino) <= 10
+            if devoluciones else termino.isdecimal() and len(termino) <= 9
+        )
+        if es_folio:
             condicion |= Q(prestamo_id=int(termino))
         return prestamos.filter(condicion)
 
-    def representar(self, prestamo, hoy):
+    def referencias_prestamo(self, prestamo):
         try:
             usuario = self.usuarios[prestamo.usuario_id]
             ejemplar = self.ejemplares[prestamo.ejemplar_id]
         except KeyError as error:
             # Un registro concurrente puede incorporarse entre la búsqueda y la página.
             raise ServicioRemotoNoDisponible() from error
-        libro = self.libros[ejemplar["libro_id"]]
+        return usuario, ejemplar, self.libros[ejemplar["libro_id"]]
+
+    def representar(self, prestamo, hoy):
+        usuario, ejemplar, libro = self.referencias_prestamo(prestamo)
         dias = (prestamo.fecha_limite - hoy).days
         if prestamo.fecha_devolucion is not None:
             estado, restantes = "DEVUELTO", None

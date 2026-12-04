@@ -75,7 +75,7 @@ class ResolverEjemplaresInternoView(InternalInventarioAPIView):
         encontrados = {
             fila["ejemplar_id"]: fila
             for fila in Ejemplar.objects.filter(pk__in=ids).values(
-                "ejemplar_id", "libro_id", "codigo_inventario",
+                "ejemplar_id", "libro_id", "codigo_inventario", "estado",
             )
         }
         return Response({

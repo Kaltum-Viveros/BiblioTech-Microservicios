@@ -84,6 +84,18 @@ No requiere datos en el cuerpo; el cliente puede enviar `{}`. La fecha real de d
 | 403 | Usuario autenticado cuyo rol no es `bibliotecario` |
 | 404 | No existe ningún préstamo con el `prestamo_id` indicado |
 
+### GET `/api/prestamos/{prestamo_id}/devolucion/`
+
+Consulta de solo lectura para bibliotecarios. Devuelve el comprobante guardado,
+incluidos la fecha, el retraso, el importe y el identificador de la multa
+cuando existe. No consulta el estado operativo del ejemplar. Responde 404 si
+el préstamo no existe o sigue abierto.
+
+Si el POST confirma la transacción y después falla la consulta a Inventario,
+responde 503 con el código `DEVOLUCION_REGISTRADA_ESTADO_NO_DISPONIBLE` y el
+comprobante guardado. Consulta el GET anterior para recuperar el comprobante.
+Repetir el POST devuelve 400 con `PRESTAMO_YA_DEVUELTO`.
+
 ### GET `/api/devoluciones/prestamos-activos/`
 
 **Propósito:**

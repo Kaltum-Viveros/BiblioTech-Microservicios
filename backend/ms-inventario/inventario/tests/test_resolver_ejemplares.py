@@ -17,7 +17,7 @@ class ResolverEjemplaresTests(TestCase):
         respuesta = self.post([999, copia.pk, copia.pk], HTTP_X_INTERNAL_SERVICE_KEY=CLAVE)
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.json(), {
-            "ejemplares": [{"ejemplar_id": copia.pk, "libro_id": 17, "codigo_inventario": "INV-001"}],
+            "ejemplares": [{"ejemplar_id": copia.pk, "libro_id": 17, "codigo_inventario": "INV-001", "estado": "BAJA"}],
             "no_encontrados": [999],
         })
 

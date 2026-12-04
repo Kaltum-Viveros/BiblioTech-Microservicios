@@ -119,9 +119,10 @@ class ResolverUsuariosInternoView(InternalAPIView):
             )
         )
 
+        representacion = UsuarioSerializer if request.query_params.get("ficha") == "1" else UsuarioSesionSerializer
         return Response(
             {
-                "usuarios": UsuarioSesionSerializer(
+                "usuarios": representacion(
                     usuarios,
                     many=True
                 ).data,

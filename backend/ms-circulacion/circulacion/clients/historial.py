@@ -4,7 +4,7 @@ from circulacion.clients import ServicioRemotoNoDisponible, obtener_referencia
 from circulacion.clients.identidad_client import _usuario_remoto
 
 
-def resolver_lotes(ids, servicio, recurso, validar):
+def resolver_lotes(ids, servicio, recurso, validar, *, consulta=""):
     ids = list(dict.fromkeys(ids))
     base = getattr(settings, f"{servicio}_INTERNAL_BASE_URL")
     clave = getattr(settings, f"{servicio}_INTERNAL_API_KEY")
@@ -15,7 +15,7 @@ def resolver_lotes(ids, servicio, recurso, validar):
     for inicio in range(0, len(ids), 100):
         lote = ids[inicio:inicio + 100]
         datos = obtener_referencia(
-            base, clave, f"/api/internal/{recurso}/resolver/",
+            base, clave, f"/api/internal/{recurso}/resolver/{consulta}",
             payload={f"{recurso}_ids": lote}, timeout=timeout,
         )
         if not (
@@ -40,8 +40,24 @@ def resolver_lotes(ids, servicio, recurso, validar):
     return resultado
 
 
-def resolver_usuarios(ids):
-    return resolver_lotes(ids, "IDENTIDAD", "usuarios", _usuario_remoto)
+def resolver_usuarios(ids, *, ficha=False):
+    if not ficha:
+        return resolver_lotes(ids, "IDENTIDAD", "usuarios", _usuario_remoto)
+
+    def validar_ficha(entrada):
+        return _usuario_remoto(entrada) and all(
+            campo in entrada and (entrada[campo] is None or isinstance(entrada[campo], str))
+            for campo in ("direccion", "telefono")
+        )
+
+    return resolver_lotes(ids, "IDENTIDAD", "usuarios", validar_ficha, consulta="?ficha=1")
+
+
+def estado_ejemplar(entrada):
+    estado = entrada.get("estado")
+    if estado not in ("ACTIVO", "MANTENIMIENTO", "BAJA"):
+        raise ServicioRemotoNoDisponible()
+    return estado
 
 
 def validar_ejemplar(entrada):

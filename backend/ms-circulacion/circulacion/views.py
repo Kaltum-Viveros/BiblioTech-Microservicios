@@ -7,7 +7,11 @@ from rest_framework.views import APIView
 from circulacion.clients import ServicioRemotoNoDisponible
 from circulacion.serializers import PrestamoRegistroSerializer, PrestamoSerializer, PrestamosAdminConsultaSerializer
 from circulacion.services.historial import consultar_historial
-from circulacion.services import RecursoNoDisponible, registrar_prestamo, registrar_devolucion, registrar_pago, sanciones_personales
+from circulacion.services.devoluciones import (
+    buscar_activos, consultar_devolucion, consultar_estado_ejemplar, registrar_devolucion,
+)
+from circulacion.serializers import BusquedaDevolucionesSerializer, DevolucionSolicitudSerializer
+from circulacion.services import registrar_prestamo, sanciones_personales
 from django.db import DatabaseError, transaction
 from circulacion.models import ControlEjemplar, Prestamo
 from circulacion.services.prestamos import ErrorPrestamo, evaluar_elegibilidad
@@ -15,6 +19,12 @@ from circulacion.internal_permissions import IsCirculacionInternalService
 from rest_framework import serializers
 
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import PermissionDenied
+
+from circulacion.serializers import PagoSancionSerializer, SancionesConsultaSerializer
+from circulacion.services.sanciones import (
+    listar_administrativas, obtener_sancion, referencias_sanciones, registrar_pago, representar_sancion,
+)
 
 from circulacion.clients import buscar_lectores
 from circulacion.permissions import IsBibliotecario
@@ -69,24 +79,74 @@ class PrestamosView(PrestamoBaseView):
         }, status=201)
 
 
-class DevolucionView(APIView):
+class DevolucionView(PrestamoBaseView):
+    def get(self, request, prestamo_id):
+        return Response(consultar_devolucion(prestamo_id))
+
     def post(self, request, prestamo_id):
+        solicitud = DevolucionSolicitudSerializer(data=request.data)
+        solicitud.is_valid(raise_exception=True)
+        resultado, ejemplar_id = registrar_devolucion(prestamo_id)
+        # La devolución ya está confirmada. El estado es una lectura de presentación.
         try:
-            prestamo = registrar_devolucion(prestamo_id)
-        except RecursoNoDisponible as error:
-            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
-        return Response(PrestamoSerializer(prestamo).data)
+            resultado["ejemplar_estado"] = consultar_estado_ejemplar(ejemplar_id)
+        except ServicioRemotoNoDisponible:
+            return Response({
+                **resultado,
+                "codigo": "DEVOLUCION_REGISTRADA_ESTADO_NO_DISPONIBLE",
+                "detail": "La devolución se registró. El estado del ejemplar no está disponible.",
+            }, status=503)
+        return Response(resultado)
 
 
-class SancionPagoView(APIView):
+class DevolucionesPagination(PrestamosAdminPagination):
+    max_page_size = 100
+
+
+class PrestamosActivosDevolucionView(PrestamoBaseView):
+    def get(self, request):
+        parametros = BusquedaDevolucionesSerializer(data=dict(request.query_params.items()))
+        parametros.is_valid(raise_exception=True)
+        paginador = DevolucionesPagination()
+        resultados = buscar_activos(
+            parametros.validated_data["q"],
+            lambda prestamos: paginador.paginate_queryset(prestamos, request, view=self),
+        )
+        return paginador.get_paginated_response(resultados)
+
+
+class SancionesListView(PrestamoBaseView):
+    def get(self, request):
+        parametros = SancionesConsultaSerializer(data=dict(request.query_params.items()))
+        parametros.is_valid(raise_exception=True)
+        datos = parametros.validated_data
+        paginador = PrestamosAdminPagination()
+        resultados, resumen = listar_administrativas(
+            termino=datos["q"], tipo=datos["tipo"], estado=datos["estado"],
+            paginar=lambda sanciones: paginador.paginate_queryset(sanciones, request, view=self),
+        )
+        respuesta = paginador.get_paginated_response(resultados)
+        respuesta.data["resumen"] = resumen
+        return respuesta
+
+
+class SancionDetailView(PrestamoBaseView):
+    def get(self, request, sancion_id):
+        sancion = obtener_sancion(sancion_id)
+        return Response(representar_sancion(sancion, timezone.localdate(), referencias_sanciones([sancion])))
+
+
+class SancionPagoView(PrestamoBaseView):
     def post(self, request, sancion_id):
-        try: sancion = registrar_pago(sancion_id)
-        except RecursoNoDisponible as error: return Response({"detail": str(error)}, status=409)
-        return Response({"sancion_id": sancion.sancion_id, "fecha_pago": sancion.fecha_pago})
+        solicitud = PagoSancionSerializer(data=request.data)
+        solicitud.is_valid(raise_exception=True)
+        return Response(registrar_pago(sancion_id))
 
 
 class MisSancionesView(APIView):
     def get(self, request, usuario_id):
+        if request.user.usuario_id != usuario_id and not IsBibliotecario().has_permission(request, self):
+            raise PermissionDenied()
         datos = [{"sancion_id": s.sancion_id, "tipo": s.tipo, "monto": s.monto, "fecha_pago": s.fecha_pago} for s in sanciones_personales(usuario_id)]
         return Response(datos)
 
