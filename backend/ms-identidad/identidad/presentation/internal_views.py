@@ -18,6 +18,13 @@ from identidad.services.internal_service import (
     InternalIdentityService,
 )
 
+from identidad.presentation.internal_serializers import (
+    BuscarLectoresInternoSerializer,
+)
+from identidad.presentation.usuarios_serializers import (
+    UsuarioSerializer,
+)
+
 
 class InternalAPIView(APIView):
     """
@@ -117,4 +124,27 @@ class ResolverUsuariosInternoView(InternalAPIView):
                 "no_encontrados": no_encontrados,
             },
             status=status.HTTP_200_OK
+        )
+
+class BuscarLectoresInternoView(InternalAPIView):
+    def get(self, request):
+        serializer = BuscarLectoresInternoSerializer(
+            data=request.query_params,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        usuarios = InternalIdentityService().buscar_lectores(
+            termino=serializer.validated_data["q"],
+            limite=serializer.validated_data["limite"],
+        )
+
+        return Response(
+            {
+                "count": len(usuarios),
+                "results": UsuarioSerializer(
+                    usuarios,
+                    many=True,
+                ).data,
+            },
+            status=status.HTTP_200_OK,
         )

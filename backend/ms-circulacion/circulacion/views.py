@@ -9,6 +9,11 @@ from circulacion.models import Prestamo
 from circulacion.internal_permissions import IsCirculacionInternalService
 from rest_framework import serializers
 
+from rest_framework.permissions import IsAuthenticated
+
+from circulacion.clients import buscar_lectores
+from circulacion.permissions import IsBibliotecario
+
 
 class PrestamosView(APIView):
     def post(self, request):
@@ -52,3 +57,46 @@ class PrestamosActivosInternoView(APIView):
         activos = set(Prestamo.objects.filter(ejemplar_id__in=ids, fecha_devolucion__isnull=True).values_list("ejemplar_id", flat=True))
         return Response({"prestamos_activos": [{"ejemplar_id": pk, "tiene_prestamo_activo": pk in activos} for pk in dict.fromkeys(ids)]})
 
+class BusquedaLectoresSerializer(serializers.Serializer):
+    q = serializers.CharField(
+        max_length=100,
+        min_length=1,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+
+    limite = serializers.IntegerField(
+        min_value=1,
+        max_value=20,
+        default=10,
+    )
+
+class BusquedaLectoresView(APIView):
+    permission_classes = [
+        IsAuthenticated,
+        IsBibliotecario,
+    ]
+
+    def get(self, request):
+        serializer = BusquedaLectoresSerializer(
+            data=request.query_params,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            resultado = buscar_lectores(
+                termino=serializer.validated_data["q"],
+                limite=serializer.validated_data["limite"],
+            )
+        except ServicioRemotoNoDisponible:
+            return Response(
+                {
+                    "detail": (
+                        "La búsqueda de lectores no está "
+                        "disponible temporalmente."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(resultado)

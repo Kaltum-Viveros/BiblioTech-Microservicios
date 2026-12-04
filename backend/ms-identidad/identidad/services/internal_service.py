@@ -3,6 +3,8 @@ from django.utils import timezone
 
 from identidad.models import Usuario
 
+from django.db.models import Q
+
 from identidad.repositories.auth_repository import (
     DjangoTokenAccesoRepository,
 )
@@ -49,6 +51,23 @@ class InternalIdentityService:
             .filter(usuario_id=usuario_id)
             .first()
         )
+
+    def buscar_lectores(self, termino, limite=10):
+        usuarios = (
+            Usuario.objects
+            .select_related("rol")
+            .filter(
+                Q(rol__nombre__iexact="estudiante")
+                | Q(rol__nombre__iexact="docente")
+            )
+            .filter(
+                Q(nombre__icontains=termino)
+                | Q(email__icontains=termino)
+            )
+            .order_by("nombre", "usuario_id")
+        )
+
+        return list(usuarios[:limite])
 
     def resolver_usuarios(self, usuarios_ids):
         """

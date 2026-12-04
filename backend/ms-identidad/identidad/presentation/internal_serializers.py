@@ -18,3 +18,17 @@ class ResolverUsuariosInternoSerializer(serializers.Serializer):
         allow_empty=False,
         max_length=100
     )
+
+class BuscarLectoresInternoSerializer(serializers.Serializer):
+    q = serializers.CharField(
+        max_length=100,
+        min_length=1,
+        allow_blank=False,
+        trim_whitespace=True,
+    )
+
+    limite = serializers.IntegerField(
+        min_value=1,
+        max_value=20,
+        default=10,
+    )

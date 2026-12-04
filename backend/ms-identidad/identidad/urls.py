@@ -16,6 +16,7 @@ from identidad.presentation.usuarios_views import (
 )
 
 from identidad.presentation.internal_views import (
+    BuscarLectoresInternoView,
     ResolverUsuariosInternoView,
     UsuarioInternoView,
     ValidarTokenInternoView,
@@ -99,5 +100,11 @@ urlpatterns = [
         "internal/usuarios/<int:usuario_id>/",
         UsuarioInternoView.as_view(),
         name="internal-usuarios-detail"
+    ),
+
+    path(
+        "internal/lectores/",
+        BuscarLectoresInternoView.as_view(),
+        name="internal-lectores-buscar",
     ),
 ]
