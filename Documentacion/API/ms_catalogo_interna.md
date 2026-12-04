@@ -1,6 +1,9 @@
 # Contrato interno REST — Catálogo Bibliográfico (CATA06, 3.3)
 
-**Estado:** implementado en el código de Catálogo; **pendiente de integración con Circulación** (servicio aún no disponible). El proveedor es `ms-catalogo`.
+**Estado:** implementado en el código de Catálogo. El proveedor es
+`ms-catalogo`; Inventario ya lo consume para validar y resolver referencias
+bibliográficas. La dependencia histórica de existencias con Circulación no
+forma parte de este contrato y está pendiente de migrarse hacia Inventario.
 
 - Base interna Docker: `http://ms-catalogo:8000/api/internal/`.
 - Acceso de depuración: `http://127.0.0.1:18082/api/internal/`.
@@ -66,4 +69,5 @@ Este contrato es **nuevo**. No sustituye los endpoints públicos de Angular. Se 
 docker compose exec -T ms-catalogo python manage.py test catalogo.tests.test_internal --verbosity 2
 ```
 
-Pruebas de integración reales desde Circulación: **pendientes** hasta que exista el consumidor.
+Las pruebas integrales entre Inventario y Catálogo permanecen pendientes de
+ejecutarse en un entorno conjunto; el consumidor ya existe en código.

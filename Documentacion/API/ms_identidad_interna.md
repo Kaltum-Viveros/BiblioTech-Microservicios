@@ -265,7 +265,8 @@ La ejecución comunicada para C06 reportó **85 pruebas encontradas, 85 aprobada
 | Logout público con ese token | `204` |
 | Nueva validación interna del token revocado | `200`, `valido: false` |
 
-**Pendientes de verificación:** ejecución completa de la colección Postman C06 y consumo real desde los futuros microservicios.
+**Pendientes de verificación:** ejecución completa de la colección Postman C06
+y pruebas integrales de consumo real desde los microservicios ya implementados.
 
 ## 11. Criterios de mantenimiento
 

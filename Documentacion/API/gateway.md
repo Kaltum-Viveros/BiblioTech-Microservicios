@@ -3,12 +3,14 @@
 ## 1. Información general
 
 - **Componente:** `api_gateway`.
-- **Implementación:** C07 — Integración del gateway con las rutas públicas de Identidad.
+- **Implementación:** Gateway público para Identidad, Catálogo, Inventario y Circulación.
 - **Tecnología:** Nginx 1.28 Alpine, ejecutado mediante Docker Compose.
 - **Archivo de configuración:** `infra/nginx/default.conf`.
 - **URL pública local:** `http://localhost:8000`.
 - **Frontend consumidor:** Angular en `http://localhost:4200`.
-- **Microservicio conectado actualmente:** `ms-identidad` (`http://ms-identidad:8000` dentro de Docker).
+- **Microservicios conectados:** `ms-identidad`, `ms-catalogo`,
+  `ms-inventario` y `ms-circulacion` (puerto interno `8000` de cada
+  contenedor).
 - **Objetivo:** centralizar el acceso público al backend y enviar cada ruta al microservicio propietario, sin exponer contratos internos ni compartir bases de datos.
 
 El gateway **no implementa reglas de negocio, autenticación de usuarios ni permisos por rol**. Su responsabilidad es el **enrutamiento HTTP y la protección de rutas**. Django REST Framework valida credenciales, tokens, datos y permisos.
@@ -24,16 +26,17 @@ Angular / Postman
       |
       | HTTP REST, red Docker `api`
       v
-  ms-identidad:8000
-      |
-      | ORM, red `datos_identidad`
-      v
-  db-identidad (MySQL)
+  ms-identidad:8000   ms-catalogo:8000
+  ms-inventario:8000  ms-circulacion:8000
+      |                    |
+      v                    v
+  db-identidad, db-catalogo, db-inventario, db-circulacion (MySQL aisladas)
 ```
 
 El servicio Nginx escucha en el **puerto 80 del contenedor**, publicado como `127.0.0.1:8000` en el equipo anfitrión. El puerto directo `127.0.0.1:18081` corresponde a Identidad y **no pasa por el gateway**; existe únicamente para depuración y pruebas locales.
 
-La red Docker `api` permite que Nginx se comunique con Identidad. La base MySQL no se expone al gateway ni al navegador.
+La red Docker `api` permite que Nginx se comunique con los cuatro
+microservicios. Las bases MySQL no se exponen al gateway ni al navegador.
 
 ## 3. Contratos públicos enrutados a Identidad
 
@@ -79,7 +82,8 @@ curl.exe -i http://localhost:8000/api/internal/usuarios/1/
 
 El resultado debe ser `404`, **no `200` ni `403` del backend**.
 
-La API interna de Identidad sí está disponible para futuros microservicios dentro de Docker en:
+La API interna de Identidad está disponible para los microservicios
+consumidores dentro de Docker en:
 
 `http://ms-identidad:8000/api/internal/`
 
@@ -135,7 +139,8 @@ Para esta ruta pública, se espera una respuesta preflight satisfactoria con `Ac
 
 ## 7. Rutas sin microservicio asignado
 
-En la fase actual solo Identidad tiene rutas públicas registradas en Nginx. Las llamadas que no coinciden con esas rutas se responden directamente desde el gateway:
+Las llamadas que no coinciden con las rutas registradas de los cuatro
+microservicios se responden directamente desde el gateway:
 
 **HTTP 404 Not Found**
 

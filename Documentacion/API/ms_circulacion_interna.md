@@ -109,4 +109,4 @@ sequenceDiagram
 - `GET /api/devoluciones/prestamos-activos/` (búsqueda de préstamos activos para devolución)
 - `GET /api/sanciones/` y `GET /api/sanciones/{sancion_id}/` (consulta administrativa de sanciones)
 - `POST /api/sanciones/{sancion_id}/pago/` (registro de pago total)
-- `GET /api/usuarios/{usuario_id}/sanciones/` (sanciones personales; pendiente de enrutamiento en Nginx)
+- `GET /api/usuarios/{usuario_id}/sanciones/` (sanciones personales; pendiente de enrutamiento en Nginx en la versión actual)

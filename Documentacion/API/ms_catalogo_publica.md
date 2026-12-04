@@ -1,9 +1,12 @@
 # Contrato público REST — Catálogo Bibliográfico (CATA07, 3.3)
 
-**Estado:** implementado en Catálogo y verificable con mocks; **la integración
-real con Circulación queda pendiente** hasta que el equipo publique su API.
+**Estado:** implementado en Catálogo y verificable con mocks. El proveedor
+definitivo de existencias es Inventario; su contrato interno ya existe. La
+implementación actual de Catálogo aún conserva un cliente histórico hacia
+Circulación, por lo que la migración de ese cliente es una deuda explícita y
+las consultas con existencias pueden devolver `503` hasta completarse.
 Rutas accesibles directamente en desarrollo: `http://127.0.0.1:18082`.
-El gateway se configurará en CATA08. Todas las rutas requieren
+El gateway ya enruta las rutas públicas de Catálogo. Todas las rutas requieren
 `Authorization: Bearer <token>`; Identidad admite los roles estudiante,
 docente y bibliotecario para lectura.
 
@@ -37,7 +40,7 @@ Ejemplo de `results[0]`:
 ```
 
 Los valores de existencias son solo un ejemplo, no registros precargados.
-Una página normal hace una consulta REST por lote a Circulación (no una
+Una página normal debe hacer una consulta REST por lote a Inventario (no una
 por libro). `solo_disponibles=true` requiere conocer existencias de todos los
 candidatos antes de calcular `count` y paginar; la implementación envía lotes
 de 100, lo cual puede ser costoso sobre catálogos grandes.
@@ -64,16 +67,16 @@ Respuesta bibliográfica independiente de las existencias:
 - `403`: token válido con rol no autorizado.
 - `404`: libro o página inexistente.
 - `405`: método distinto de GET.
-- `503`: Identidad o Circulación no disponible, o respuesta de existencias
+- `503`: Identidad o Inventario no disponible, o respuesta de existencias
   incompleta/inconsistente. **No se transforma un error en stock 0**.
 
-## Contrato de Circulación que debe acordarse con su equipo
+## Contrato definitivo de Inventario
 
-**Ruta propuesta** (aún no implementada por este commit):
+**Ruta implementada:**
 
-`POST http://ms-circulacion:8000/api/internal/existencias/consultar/`
+`POST http://ms-inventario:8000/api/internal/existencias/consultar/`
 
-Cabecera: `X-Internal-Service-Key: <CIRCULACION_INTERNAL_API_KEY>`.
+Cabecera: `X-Internal-Service-Key: <INVENTARIO_INTERNAL_API_KEY>`.
 
 Solicitud (hasta 100 IDs únicos por llamada):
 
@@ -97,10 +100,15 @@ cero ejemplares. No se permiten IDs extra ni duplicados, valores negativos,
 `stock_disponible > stock_total` ni campos numéricos booleanos. Respuestas
 incompletas o errores de red se traducen en `503`.
 
-Variables en entorno de `ms-catalogo`:
-`CIRCULACION_INTERNAL_BASE_URL=http://ms-circulacion:8000`,
-`CIRCULACION_INTERNAL_API_KEY=` ,
-`CIRCULACION_HTTP_TIMEOUT_SECONDS=3`. **No compartir credenciales con Angular**.
+**Configuración objetivo de `ms-catalogo`:**
+`INVENTARIO_INTERNAL_BASE_URL=http://ms-inventario:8000`,
+`INVENTARIO_INTERNAL_API_KEY=` e
+`INVENTARIO_HTTP_TIMEOUT_SECONDS=3`. **No compartir credenciales con Angular**.
+
+> Mientras el código de Catálogo conserve
+> `CIRCULACION_INTERNAL_BASE_URL`, esa configuración histórica describe el
+> comportamiento actual, no el contrato arquitectónico aprobado. Debe
+> sustituirse por las variables de Inventario junto con su cliente y pruebas.
 
 ## Verificación
 
@@ -109,7 +117,7 @@ docker compose exec -T ms-catalogo python manage.py check
 docker compose exec -T ms-catalogo python manage.py test catalogo.tests --verbosity 2
 ```
 
-La prueba de contrato en este commit simula Circulación. La prueba real
-entre contenedores sigue pendiente hasta acordar y publicar la ruta por
-el equipo responsable. Antes de CATA08, contrastar el JSON con los clientes
-Angular reales para confirmar nombres exactos de parámetros y campos.
+La prueba de contrato actual simula el proveedor de existencias. La prueba
+real entre contenedores debe ejecutarse contra Inventario después de migrar el
+cliente de Catálogo. Contrastar el JSON con los clientes Angular reales para
+confirmar nombres exactos de parámetros y campos.

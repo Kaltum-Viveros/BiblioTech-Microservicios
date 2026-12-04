@@ -135,7 +135,9 @@ En **Git Bash** o Linux:
 cp .env.example .env
 ```
 
-Edita `.env` para configurar las variables ya previstas:
+Edita `.env` para configurar **todas** las variables ya previstas. El archivo
+`.env.example` es la fuente completa; el bloque siguiente solo ilustra las de
+Identidad:
 
 ```dotenv
 # Identidad — valores ilustrativos de desarrollo (sustituir localmente)
@@ -161,18 +163,28 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Los servicios definidos actualmente son `db-identidad`, `ms-identidad`, `api_gateway` y `frontend`. `db-identidad` y `ms-identidad` incluyen comprobaciones de salud. El arranque de Angular puede requerir tiempo para compilar.
+Los servicios definidos son `db-identidad`, `ms-identidad`, `db-catalogo`,
+`ms-catalogo`, `db-circulacion`, `ms-circulacion`, `db-inventario`,
+`ms-inventario`, `api_gateway` y `frontend`. Cada base y microservicio
+incluye comprobaciones de salud; Angular puede requerir tiempo para compilar.
 
-### 6.4 Aplicar migraciones de Identidad
+### 6.4 Aplicar migraciones de los cuatro microservicios
 
 ```powershell
 docker compose exec ms-identidad python manage.py migrate
+docker compose exec ms-catalogo python manage.py migrate
+docker compose exec ms-circulacion python manage.py migrate
+docker compose exec ms-inventario python manage.py migrate
 ```
 
-Las migraciones pertenecen únicamente a `db_identidad` y no requieren ejecutar el monolito. Para consultar el esquema aplicado:
+Cada migración pertenece únicamente a la base de datos de su servicio y no
+requiere ejecutar el monolito. Para consultar el esquema aplicado:
 
 ```powershell
 docker compose exec ms-identidad python manage.py showmigrations identidad
+docker compose exec ms-catalogo python manage.py showmigrations catalogo
+docker compose exec ms-circulacion python manage.py showmigrations circulacion
+docker compose exec ms-inventario python manage.py showmigrations inventario
 ```
 
 ### 6.5 Cargar usuarios y roles de demostración
@@ -249,7 +261,8 @@ El contrato completo de campos, códigos y reglas de negocio está en [API exter
 
 ## 8. API interna y comunicación REST
 
-Los futuros microservicios que necesiten verificar un token o consultar usuarios utilizarán la dirección interna de Docker:
+Los microservicios consumidores que necesiten verificar un token o consultar
+usuarios utilizan la dirección interna de Docker:
 
 `http://ms-identidad:8000/api/internal/`
 
@@ -269,7 +282,11 @@ El frontend original permanece sin cambios y su `API_BASE_URL` sigue apuntando a
 
 **Disponible para comprobar:** login por los tres perfiles, restauración y cierre de sesión, navegación por rol, listado/registro/edición de usuarios y consulta de roles.
 
-**Todavía no disponible en los microservicios:** catálogo, libros, ejemplares, autores, categorías, préstamos, devoluciones, sanciones y bloqueos. Las pantallas de esos módulos permanecen en Angular, pero sus solicitudes pueden devolver `404` del gateway hasta implementar los servicios correspondientes. Esto es un estado esperado de la migración, no una indicación de que el frontend deba volver a conectarse al monolito.
+**Disponible en los microservicios:** Catálogo, Inventario y Circulación ya
+exponen sus rutas de negocio mediante el Gateway. La integración de existencias
+de Catálogo con su propietario definitivo, Inventario, sigue pendiente en
+código; mientras se corrige, las consultas de catálogo que requieran stock
+pueden responder `503`. Esto no autoriza al frontend a conectarse al monolito.
 
 ## 10. Pruebas y verificación
 
@@ -321,7 +338,7 @@ docker compose up -d
 docker compose ps -a
 
 # Logs de infraestructura y frontend
-docker compose logs --tail=100 db-identidad ms-identidad api_gateway frontend
+docker compose logs --tail=100 db-identidad ms-identidad db-catalogo ms-catalogo db-circulacion ms-circulacion db-inventario ms-inventario api_gateway frontend
 
 # Comprobación de Nginx
 docker compose exec api_gateway nginx -t
@@ -337,9 +354,9 @@ docker compose down
 |---|---|
 | `localhost:4200` rechaza la conexión | `docker compose ps -a` y `docker compose logs frontend`; levantar `frontend` |
 | Angular abre pero no inicia sesión | `health/ready/`, seed, contraseña usada, respuesta de `/api/auth/login/` |
-| Login funciona pero Catálogo muestra `404` | Catálogo aún no está migrado: el gateway no lo enruta al monolito |
-| Una ruta pública responde `503` | Estado de `ms-identidad`, logs del gateway y dependencia consultada |
-| Cambiar lector a bibliotecario responde `503` | Circulación aún no responde al contrato de préstamos activos |
+| Catálogo muestra `503` al solicitar stock | Dependencia actual de existencias y su migración pendiente de Circulación a Inventario |
+| Una ruta pública responde `503` | Estado del microservicio propietario, logs del gateway y dependencia consultada |
+| Cambiar lector a bibliotecario responde `503` | Verificar el contrato de préstamos activos y la configuración entre Identidad y Circulación |
 | Fallo de autenticación tras resetear el seed | El reset revoca sesiones; iniciar sesión nuevamente |
 | Error de creación de `test_db_identidad` | Privilegios MySQL para la base temporal de pruebas |
 | Problemas de Docker por OneDrive | Considerar clonar en una carpeta local no sincronizada |

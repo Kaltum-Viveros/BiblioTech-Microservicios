@@ -2,7 +2,7 @@
 
 > [!NOTE]
 > **Arquitectura definitiva en la rama `dev` (4 microservicios):** el proyecto se organiza en **cuatro microservicios independientes** (`ms-identidad`, `ms-catalogo`, `ms-circulacion` y `ms-inventario`) con bases MySQL 8.4 separadas (`db_identidad`, `db_catalogo`, `db_circulacion`, `db_inventario`), API Gateway Nginx (`http://localhost:8000`) y Frontend Angular (`http://localhost:4200`).
-> Consulta la guía actualizada de microservicios en [Documentacion/API/README.md](Documentacion/API/README.md), la decisión arquitectónica en [Documentacion/ADR/0001_separacion_circulacion_inventario.md](Documentacion/ADR/0001_separacion_circulacion_inventario.md) y los contratos internos en [ms_inventario_interna.md](Documentacion/API/ms_inventario_interna.md) y [ms_circulacion_interna.md](Documentacion/API/ms_circulacion_interna.md). El contenido siguiente conserva las instrucciones históricas del monolito original.
+> Consulta la guía actualizada de microservicios en [Documentacion/API/README.md](Documentacion/API/README.md), la decisión arquitectónica en [Documentacion/ADR/0001_separacion_circulacion_inventario.md](Documentacion/ADR/0001_separacion_circulacion_inventario.md) y los contratos internos en [ms_inventario_interna.md](Documentacion/API/ms_inventario_interna.md) y [ms_circulacion_interna.md](Documentacion/API/ms_circulacion_interna.md). **El contenido siguiente es histórico del monolito: no ejecutar sus comandos ni usar sus variables con el `compose.yaml` actual.**
 
 Proyecto académico de Arquitectura de Software para administrar el catálogo de una biblioteca, sus usuarios y la circulación de ejemplares. Desarrollado con Angular, Django REST Framework y MySQL, con separación por capas y un entorno reproducible mediante Docker Compose.
 
