@@ -20,3 +20,11 @@ class Sancion(models.Model):
     fecha_fin_bloqueo = models.DateField(null=True, blank=True)
     class Meta: db_table = "circulacion_sanciones"
 
+
+
+class ControlLector(models.Model):
+    usuario_id = models.PositiveIntegerField(primary_key=True)
+
+
+class ControlEjemplar(models.Model):
+    ejemplar_id = models.PositiveIntegerField(primary_key=True)

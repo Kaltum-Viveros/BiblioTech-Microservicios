@@ -93,8 +93,12 @@ class UsuarioInternoView(InternalAPIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        representacion = (
+            UsuarioSerializer if request.query_params.get("ficha") == "1"
+            else UsuarioSesionSerializer
+        )
         return Response(
-            UsuarioSesionSerializer(usuario).data,
+            representacion(usuario).data,
             status=status.HTTP_200_OK
         )
 

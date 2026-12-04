@@ -9,7 +9,7 @@ Operaciones todavía bloqueadas hasta integrar el contrato correspondiente con C
 - Eliminación física en servicio (requiere validar RN-20: sin historial de préstamos).
 
 Nota de concurrencia distribuida:
-- `cambiar_estado` valida préstamos activos vía `CirculacionClient` (fallo cerrado 503), pero la exclusión mutua entre `POST /api/prestamos/` en `ms-circulacion` y `PATCH /api/ejemplares/{id}/` en `ms-inventario` requiere además el protocolo de reserva/confirmación en Circulación.
+- `cambiar_estado` valida préstamos activos vía `CirculacionClient` (fallo cerrado 503), y verifica sin espera el bloqueo de registro del ejemplar en Circulación.
 """
 
 from typing import Dict, Optional, Tuple
@@ -195,10 +195,7 @@ class EjemplarService:
                 EstadoEjemplar.MANTENIMIENTO,
                 EstadoEjemplar.BAJA,
             ):
-                prestamos_activos = self.circulacion_client.consultar_prestamos_activos(
-                    [ejemplar_id]
-                )
-                if prestamos_activos.get(ejemplar_id):
+                if self.circulacion_client.verificar_cambio_estado(ejemplar_id):
                     raise EjemplarConPrestamoActivoError(
                         f"No se puede cambiar el estado a '{estado_normalizado}' "
                         f"porque el ejemplar '{ejemplar.codigo_inventario}' "

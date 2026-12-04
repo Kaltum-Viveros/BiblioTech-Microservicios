@@ -1,5 +1,6 @@
 
 import json
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from django.conf import settings
@@ -12,8 +13,6 @@ def consultar_json(base_url, api_key, path):
             return json.loads(response.read().decode())
     except (HTTPError, URLError, TimeoutError, ValueError) as error:
         raise ServicioRemotoNoDisponible(str(error)) from error
-def obtener_usuario(usuario_id): return consultar_json(settings.IDENTIDAD_INTERNAL_BASE_URL, settings.IDENTIDAD_INTERNAL_API_KEY, f"/api/internal/usuarios/{usuario_id}/")
-def obtener_ejemplar(ejemplar_id): return consultar_json(settings.INVENTARIO_INTERNAL_BASE_URL, settings.INVENTARIO_INTERNAL_API_KEY, f"/api/internal/ejemplares/{ejemplar_id}/")
 
 def buscar_lectores(termino, limite=10):
     parametros = urlencode({
@@ -59,4 +58,69 @@ def buscar_lectores(termino, limite=10):
                 "La búsqueda devolvió un rol no permitido."
             )
 
+    return datos
+
+class ReferenciaNoEncontrada(Exception):
+    pass
+
+
+def obtener_referencia(base, clave, ruta, detalle):
+    if not base.startswith(("http://", "https://")) or len(clave) < 16:
+        raise ServicioRemotoNoDisponible()
+    try:
+        solicitud = Request(base.rstrip("/") + ruta, headers={"X-Internal-Service-Key": clave})
+        with urlopen(solicitud, timeout=3) as respuesta:
+            contenido = respuesta.read(1024 * 1024 + 1)
+            if respuesta.status != 200 or len(contenido) > 1024 * 1024:
+                raise ServicioRemotoNoDisponible()
+            return json.loads(contenido)
+    except HTTPError as error:
+        if error.code == 404:
+            try:
+                datos = json.loads(error.read(1024))
+            except (HTTPException, OSError, ValueError):
+                datos = None
+            if datos == {"detail": detalle}:
+                raise ReferenciaNoEncontrada() from error
+        raise ServicioRemotoNoDisponible() from error
+    except (HTTPException, OSError, ValueError) as error:
+        raise ServicioRemotoNoDisponible() from error
+
+
+def obtener_lector(usuario_id):
+    from circulacion.clients.identidad_client import _usuario_remoto
+
+    datos = obtener_referencia(
+        settings.IDENTIDAD_INTERNAL_BASE_URL, settings.IDENTIDAD_INTERNAL_API_KEY,
+        f"/api/internal/usuarios/{usuario_id}/?ficha=1", "Usuario no encontrado.",
+    )
+    if _usuario_remoto(datos).usuario_id != usuario_id or any(
+        campo not in datos or (datos[campo] is not None and not isinstance(datos[campo], str))
+        for campo in ("direccion", "telefono")
+    ):
+        raise ServicioRemotoNoDisponible()
+    return datos
+
+
+def obtener_ficha(ejemplar_id, *, bloquear):
+    ruta = f"/api/internal/ejemplares/{ejemplar_id}/ficha/"
+    if bloquear:
+        ruta += "?bloquear=1"
+    datos = obtener_referencia(
+        settings.INVENTARIO_INTERNAL_BASE_URL, settings.INVENTARIO_INTERNAL_API_KEY,
+        ruta, "Ejemplar no encontrado.",
+    )
+    if not isinstance(datos, dict):
+        raise ServicioRemotoNoDisponible()
+    libro = datos.get("libro")
+    if not (
+        type(datos.get("ejemplar_id")) is int and datos["ejemplar_id"] == ejemplar_id
+        and datos.get("estado") in ("ACTIVO", "MANTENIMIENTO", "BAJA")
+        and isinstance(datos.get("codigo_inventario"), str)
+        and type(datos.get("libro_id")) is int and datos["libro_id"] > 0
+        and isinstance(libro, dict) and type(libro.get("libro_id")) is int
+        and libro["libro_id"] == datos["libro_id"]
+        and isinstance(libro.get("titulo"), str) and isinstance(libro.get("isbn"), str)
+    ):
+        raise ServicioRemotoNoDisponible()
     return datos

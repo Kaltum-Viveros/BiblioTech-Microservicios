@@ -1,8 +1,10 @@
 from django.urls import path
 from circulacion.views import DevolucionView, MisSancionesView, PrestamosView, SancionPagoView, PrestamosActivosInternoView
-from circulacion.views import BusquedaLectoresView
+from circulacion.views import BusquedaLectoresView, ElegibilidadView, VerificarCambioEstadoView
 
 urlpatterns = [
+    path("prestamos/elegibilidad/", ElegibilidadView.as_view(), name="prestamos-elegibilidad"),
+    path("internal/prestamos/verificar-cambio-estado/", VerificarCambioEstadoView.as_view()),
     path("prestamos/", PrestamosView.as_view(), name="prestamos"),
     path("prestamos/<int:prestamo_id>/devolucion/", DevolucionView.as_view()),
     path("sanciones/<int:sancion_id>/pago/", SancionPagoView.as_view()),

@@ -5,7 +5,9 @@ from rest_framework.views import APIView
 from circulacion.clients import ServicioRemotoNoDisponible
 from circulacion.serializers import PrestamoRegistroSerializer, PrestamoSerializer
 from circulacion.services import RecursoNoDisponible, registrar_prestamo, registrar_devolucion, registrar_pago, sanciones_personales
-from circulacion.models import Prestamo
+from django.db import DatabaseError, transaction
+from circulacion.models import ControlEjemplar, Prestamo
+from circulacion.services.prestamos import ErrorPrestamo, evaluar_elegibilidad
 from circulacion.internal_permissions import IsCirculacionInternalService
 from rest_framework import serializers
 
@@ -15,17 +17,34 @@ from circulacion.clients import buscar_lectores
 from circulacion.permissions import IsBibliotecario
 
 
-class PrestamosView(APIView):
+class PrestamoBaseView(APIView):
+    permission_classes = [IsAuthenticated, IsBibliotecario]
+
+    def handle_exception(self, error):
+        if isinstance(error, ServicioRemotoNoDisponible):
+            return Response({"detail": "Dependencia no disponible."}, status=503, exception=True)
+        if isinstance(error, ErrorPrestamo):
+            return Response({"codigo": error.codigo, "detail": str(error)}, status=error.estado, exception=True)
+        return super().handle_exception(error)
+
+
+class ElegibilidadView(PrestamoBaseView):
+    def get(self, request):
+        datos = PrestamoRegistroSerializer(data=dict(request.query_params.items()))
+        datos.is_valid(raise_exception=True)
+        return Response(evaluar_elegibilidad(**datos.validated_data))
+
+
+class PrestamosView(PrestamoBaseView):
     def post(self, request):
         datos = PrestamoRegistroSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
-        try:
-            prestamo = registrar_prestamo(**datos.validated_data)
-        except ServicioRemotoNoDisponible:
-            return Response({"detail": "Dependencia no disponible."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        except RecursoNoDisponible as error:
-            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
-        return Response(PrestamoSerializer(prestamo).data, status=status.HTTP_201_CREATED)
+        prestamo, usuario, ejemplar = registrar_prestamo(**datos.validated_data)
+        return Response({
+            **PrestamoSerializer(prestamo).data,
+            "usuario": usuario,
+            "ejemplar": ejemplar,
+        }, status=201)
 
 
 class DevolucionView(APIView):
@@ -100,3 +119,19 @@ class BusquedaLectoresView(APIView):
             )
 
         return Response(resultado)
+
+class VerificarCambioEstadoView(PrestamosActivosInternoView):
+    def post(self, request):
+        ids = serializers.ListField(
+            child=serializers.IntegerField(min_value=1), min_length=1, max_length=1,
+        ).run_validation(request.data.get("ejemplares_ids"))
+        try:
+            with transaction.atomic():
+                # El registro puede estar esperando el bloqueo de Inventario.
+                list(ControlEjemplar.objects.select_for_update(nowait=True).filter(pk=ids[0]))
+                return super().post(request)
+        except DatabaseError as error:
+            causa = error.__cause__
+            if causa is None or causa.args[0] != 3572:  # MySQL ER_LOCK_NOWAIT
+                raise
+            return Response({"detail": "Registro de préstamo en curso."}, status=503)

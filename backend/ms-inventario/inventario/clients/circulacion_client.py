@@ -35,7 +35,12 @@ class CirculacionClient:
             resultado.update(self._consultar_lote(lote))
         return resultado
 
-    def _consultar_lote(self, ids) -> dict[int, bool]:
+    def verificar_cambio_estado(self, ejemplar_id):
+        return self._consultar_lote(
+            [ejemplar_id], ruta="/api/internal/prestamos/verificar-cambio-estado/",
+        )[ejemplar_id]
+
+    def _consultar_lote(self, ids, *, ruta=None) -> dict[int, bool]:
         base = getattr(settings, "CIRCULACION_INTERNAL_BASE_URL", "")
         clave = getattr(settings, "CIRCULACION_INTERNAL_API_KEY", "")
         timeout = getattr(settings, "CIRCULACION_HTTP_TIMEOUT_SECONDS", 3)
@@ -53,7 +58,7 @@ class CirculacionClient:
             )
 
         solicitud = Request(
-            base.rstrip("/") + self.RUTA_PRESTAMOS_ACTIVOS,
+            base.rstrip("/") + (ruta or self.RUTA_PRESTAMOS_ACTIVOS),
             data=json.dumps({"ejemplares_ids": ids}).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",

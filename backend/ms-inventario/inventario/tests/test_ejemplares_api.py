@@ -249,8 +249,8 @@ class EjemplaresAdministracionAPITests(APITestCase):
         for estado in ("MANTENIMIENTO", "BAJA"):
             with self.subTest(estado=estado):
                 with patch(
-                    "inventario.clients.circulacion_client.CirculacionClient.consultar_prestamos_activos",
-                    return_value={ej.ejemplar_id: False},
+                    "inventario.clients.circulacion_client.CirculacionClient.verificar_cambio_estado",
+                    return_value=False,
                 ):
                     r = self.client.patch(
                         f"/api/ejemplares/{ej.ejemplar_id}/",
@@ -267,8 +267,8 @@ class EjemplaresAdministracionAPITests(APITestCase):
         for estado in ("MANTENIMIENTO", "BAJA"):
             with self.subTest(estado=estado):
                 with patch(
-                    "inventario.clients.circulacion_client.CirculacionClient.consultar_prestamos_activos",
-                    return_value={ej.ejemplar_id: True},
+                    "inventario.clients.circulacion_client.CirculacionClient.verificar_cambio_estado",
+                    return_value=True,
                 ):
                     r = self.client.patch(
                         f"/api/ejemplares/{ej.ejemplar_id}/",
@@ -288,7 +288,7 @@ class EjemplaresAdministracionAPITests(APITestCase):
         for estado in ("MANTENIMIENTO", "BAJA"):
             with self.subTest(estado=estado):
                 with patch(
-                    "inventario.clients.circulacion_client.CirculacionClient.consultar_prestamos_activos",
+                    "inventario.clients.circulacion_client.CirculacionClient.verificar_cambio_estado",
                     side_effect=CirculacionNoDisponible(),
                 ):
                     r = self.client.patch(
