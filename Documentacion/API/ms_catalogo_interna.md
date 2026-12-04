@@ -69,5 +69,4 @@ Este contrato es **nuevo**. No sustituye los endpoints públicos de Angular. Se 
 docker compose exec -T ms-catalogo python manage.py test catalogo.tests.test_internal --verbosity 2
 ```
 
-Las pruebas integrales entre Inventario y Catálogo permanecen pendientes de
-ejecutarse en un entorno conjunto; el consumidor ya existe en código.
+Inventario consume este contrato mediante su cliente REST de Catálogo. Las pruebas del proveedor se encuentran en `catalogo.tests.test_internal`; las consultas de catálogo desde Angular utilizan la integración de existencias en sentido inverso, Catálogo → Inventario.

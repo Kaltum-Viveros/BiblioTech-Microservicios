@@ -269,7 +269,7 @@ Respuesta de indisponibilidad:
 }
 ```
 
-La integración con Circulación todavía está pendiente. Editar los demás datos de un usuario y cambiar de `estudiante` a `docente` no requiere esa comprobación.
+Con la configuración registrada en `compose.yaml`, la comprobación por usuario no puede completarse: `CIRCULACION_INTERNAL_URL` no se pasa a Identidad y Circulación no registra la ruta GET utilizada por ese cliente. El cambio a `bibliotecario` devuelve `503` sin persistir datos. Editar los demás datos de un usuario y cambiar de `estudiante` a `docente` no requiere esa comprobación.
 
 ## 10. `GET /api/roles/`
 
@@ -335,4 +335,4 @@ docker compose exec ms-identidad python manage.py test identidad.tests -v 2
 
 En la ejecución compartida durante C06 se aprobaron **85 de 85 pruebas encontradas** en la suite completa de Identidad. Las validaciones manuales confirmaron el login, la autorización interna y la revocación del token; no se atribuyen resultados de Postman o de las pantallas Angular que no se hayan reportado.
 
-**Pendiente:** exposición en `ms-circulacion` del endpoint interno para verificar préstamos activos al promover usuarios existentes a bibliotecario (`GET /internal/prestamos/activos/`).
+**Contrato real de Circulación:** `POST /api/internal/prestamos/activos/consultar/` recibe `ejemplares_ids` y es consumido por Inventario. No corresponde a la comprobación por usuario de `CirculacionPrestamosClient`. Véase [contratos REST 1.3](contratos_rest_1_3.md#6-comportamiento-del-cambio-de-rol-en-identidad).

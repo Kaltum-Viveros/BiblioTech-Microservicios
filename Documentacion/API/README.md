@@ -1,6 +1,6 @@
 # BiblioTech — Sistema de gestión de biblioteca
 
-Proyecto académico de **Arquitectura de Software** para la gestión de usuarios, catálogo bibliográfico y circulación de ejemplares. El sistema original se desarrolló con Angular, Django REST Framework y MySQL; la rama `dev` está en proceso de migración a una **arquitectura de microservicios con bases de datos independientes y comunicación REST**.
+Proyecto académico de **Arquitectura de Software** para la gestión de usuarios, catálogo bibliográfico y circulación de ejemplares. El sistema original se desarrolló con Angular, Django REST Framework y MySQL; la rama `dev` implementa una **arquitectura de cuatro microservicios con bases de datos independientes y comunicación REST**.
 
 > **Arquitectura definitiva (4 microservicios):** BiblioTech opera con **cuatro microservicios independientes** (`ms-identidad`, `ms-catalogo`, `ms-circulacion` y `ms-inventario`), cada uno con su propia base de datos MySQL 8.4 (`db_identidad`, `db_catalogo`, `db_circulacion`, `db_inventario`), expuestos tras el API Gateway Nginx (`http://localhost:8000`) para Angular (`http://localhost:4200`). Ver decisión formal en [ADR 0001](../ADR/0001_separacion_circulacion_inventario.md).
 
@@ -318,7 +318,7 @@ docker compose exec -e "GATEWAY_TEST_PASSWORD=Biblioteca123*" ms-identidad pytho
 
 Importa [BiblioTech_MS_Identidad.postman_collection.json](../Postman/BiblioTech_MS_Identidad.postman_collection.json). Contiene **82 peticiones** para la API externa, la API interna y las comprobaciones del gateway, con casos de éxito y error intencional.
 
-Configura las variables `password_demo`, `password_nuevo` y `internal_key` en Postman; no deben almacenarse en el archivo versionado. Ejecuta la colección en orden con una sola iteración. **La ejecución completa de esta colección sigue pendiente de confirmación**.
+Configura las variables `password_demo`, `password_nuevo` y `internal_key` en Postman; no deben almacenarse en el archivo versionado. Ejecuta la colección en orden con una sola iteración. La colección permite validar las respuestas públicas de Identidad mediante solicitudes HTTP reproducibles.
 
 ### 10.4 Comprobaciones del frontend
 
@@ -329,7 +329,7 @@ docker compose logs --tail=100 frontend
 docker compose exec frontend npm run build
 ```
 
-Comprueba visualmente el login, el perfil mostrado, los permisos, el listado, registro y edición de usuarios y el logout. **La validación visual completa todavía está pendiente**, incluso si las pruebas Django y de gateway han pasado.
+Comprueba visualmente el login, el perfil mostrado, los permisos, el listado, registro y edición de usuarios y el logout. La validación visual complementa las pruebas Django y las verificaciones del gateway; las consultas personales, el catálogo y sus filtros también se han recorrido desde Angular con usuarios estudiante y docente.
 
 ## 11. Operación y diagnóstico
 
@@ -377,6 +377,8 @@ docker compose down
 | **RF5** Consulta del catálogo | RN-01, RN-06, RN-19 | `ms-catalogo` (fichas y filtros) + `ms-inventario` (stock total/disponible) |
 
 ## 13. Documentación del proyecto
+
+**Contratos REST (issue 1.3, #4):** [Comunicaciones internas entre Identidad, Catálogo, Inventario y Circulación y su consumo desde Angular](contratos_rest_1_3.md).
 
 - [Decisión arquitectónica ADR 0001 (4 microservicios)](../ADR/0001_separacion_circulacion_inventario.md).
 - [API externa de Identidad](ms_identidad_externa.md) y [API interna de Identidad](ms_identidad_interna.md).

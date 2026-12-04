@@ -104,15 +104,9 @@ El listado `/api/catalogo/` también requiere Inventario (y este consulta prést
 puede devolver 503**, y eso es el comportamiento correcto;
 no confundirlo con un error de enrutamiento ni reemplazar el stock por 0.
 
-## Restricciones pendientes para la integración completa
+## Verificación operativa del enrutamiento
 
-- Probar contra la versión real del frontend Angular los parámetros/filtros
-  y el JSON; este cambio no edita Angular.
-- Comprobar el flujo real Identidad → Catálogo con un token válido.
-- Ejecutar pruebas reales de Catálogo ↔ Inventario contra
-  `POST /api/internal/existencias/consultar/` en entorno Docker.
-- Evitar que otros commits modifiquen el mismo bloque del gateway sin resolver
-  los cambios mediante revisión o pull request.
+El gateway enruta las rutas públicas `/api/catalogo/`, `/api/libros/`, `/api/autores/` y `/api/categorias/` a `ms-catalogo` y devuelve `404` ante `/api/internal/`. Angular consume el catálogo mediante `http://localhost:8000/api`; los campos `stock_total` y `stock_disponible` provienen de la consulta REST de Catálogo a Inventario. Las pruebas funcionales de estudiante y docente confirmaron las consultas, el detalle y los filtros del catálogo desde la interfaz.
 
 La suite de `catalogo.tests` de CATA07 no se modifica en CATA08 (93 pruebas
 esperadas); el configurador tiene 14 pruebas independientes, que no requieren

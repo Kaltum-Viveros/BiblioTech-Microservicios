@@ -1,6 +1,6 @@
 # Contrato público REST — Catálogo Bibliográfico (CATA07, 3.3)
 
-**Estado:** implementado en Catálogo y verificable con mocks. Inventario es el
+**Estado:** implementado en Catálogo y consumido desde Angular. Inventario es el
 proveedor de existencias y Catálogo consume su contrato interno por lote. Las
 consultas con existencias devuelven `503` si Inventario no responde o entrega
 una respuesta incompleta o inconsistente.
@@ -99,7 +99,7 @@ cero ejemplares. No se permiten IDs extra ni duplicados, valores negativos,
 `stock_disponible > stock_total` ni campos numéricos booleanos. Respuestas
 incompletas o errores de red se traducen en `503`.
 
-**Configuración objetivo de `ms-catalogo`:**
+**Configuración de `ms-catalogo` en Compose:**
 `INVENTARIO_INTERNAL_BASE_URL=http://ms-inventario:8000`,
 `INVENTARIO_INTERNAL_API_KEY=` e
 `INVENTARIO_HTTP_TIMEOUT_SECONDS=3`. **No compartir credenciales con Angular**.
@@ -111,6 +111,4 @@ docker compose exec -T ms-catalogo python manage.py check
 docker compose exec -T ms-catalogo python manage.py test catalogo.tests --verbosity 2
 ```
 
-La prueba de contrato actual simula Inventario. La prueba real entre
-contenedores debe ejecutarse contra Inventario. Contrastar el JSON con los
-clientes Angular reales para confirmar nombres exactos de parámetros y campos.
+Las pruebas de contrato del cliente simulan respuestas de Inventario y comprueban sus validaciones. Además, las consultas de catálogo, detalle y filtros se han verificado desde Angular con usuarios estudiante y docente, a través del gateway y de los microservicios reales.

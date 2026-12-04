@@ -191,11 +191,14 @@ Ante indisponibilidad de Circulación o respuesta incompleta, Inventario **nunca
 
 ---
 
-## 6. Concurrencia distribuida: implementación actual y propuesta futura
+## 6. Concurrencia distribuida entre Inventario y Circulación
 
-En bases de datos separadas (`db_inventario` y `db_circulacion`), `transaction.atomic()` + `select_for_update()` en un solo servicio **no** protege operaciones concurrentes en el otro servicio.
+Las transacciones `transaction.atomic()` de los dos microservicios operan sobre bases de datos separadas; un bloqueo SQL en un servicio no bloquea automáticamente filas del otro.
 
-- **Mecanismo actualmente implementado en `dev`:**
-  - `ms-circulacion` mantiene `ControlEjemplar`, `UNIQUE(ejemplar_activo_id)` en `Prestamo` y consulta `/api/internal/ejemplares/{id}/ficha/?bloquear=1` al registrar préstamos.
-  - `ms-inventario` bloquea `Ejemplar` (`select_for_update()`) y consulta `/api/internal/prestamos/verificar-cambio-estado/` (con `nowait=True` sobre `ControlEjemplar`) antes de cambiar a `MANTENIMIENTO` o `BAJA`.
-- **Propuesta futura si se requiere reserva explícita con compensación:** tabla `ReservaEjemplar` con `TTL`, `idempotency_key` y reconciliación ante incertidumbre (sin liberar automáticamente por TTL si existe duda sobre si el préstamo se registró en `db_circulacion`). La validación multihilo integral en el entorno conjunto permanece pendiente.
+El mecanismo implementado combina las operaciones siguientes:
+
+- Circulación gestiona `ControlEjemplar` y la unicidad `ejemplar_activo_id` en `Prestamo`; al registrar préstamos solicita la ficha de Inventario con `?bloquear=1`.
+- Inventario bloquea el registro local `Ejemplar` durante cambios de estado y consulta `POST /api/internal/prestamos/verificar-cambio-estado/` en Circulación.
+- Si Circulación confirma un préstamo activo, Inventario rechaza el cambio. Si la verificación no puede realizarse de manera confiable, Inventario devuelve `503` sin modificar el estado.
+
+Este comportamiento forma parte del contrato documentado en [Circulación interna](ms_circulacion_interna.md).

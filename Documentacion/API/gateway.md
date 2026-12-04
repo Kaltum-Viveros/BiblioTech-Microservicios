@@ -273,7 +273,7 @@ La colección **unificada** [BiblioTech_MS_Identidad.postman_collection.json](..
 - API interna de Identidad mediante acceso directo de desarrollo.
 - Seguridad y errores intencionales del gateway.
 
-La colección contiene **82 peticiones**, organizadas en seis carpetas. Requiere configurar localmente las variables `password_demo`, `password_nuevo` e `internal_key`; **su ejecución completa sigue pendiente de confirmación**.
+La colección contiene **82 peticiones**, organizadas en seis carpetas. Requiere configurar localmente las variables `password_demo`, `password_nuevo` e `internal_key`; la colección puede ejecutarse localmente para repetir las pruebas HTTP y de permisos del gateway.
 
 ## 11. Evolución del gateway
 

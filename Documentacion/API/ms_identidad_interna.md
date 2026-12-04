@@ -20,6 +20,7 @@ Esta API **no está destinada al navegador ni al frontend Angular**. El Nginx AP
 | `POST` | `/api/internal/auth/validar/` | Determinar si un token de usuario está vigente y obtener su identidad |
 | `GET` | `/api/internal/usuarios/{usuario_id}/` | Consultar la identidad mínima de un usuario |
 | `POST` | `/api/internal/usuarios/resolver/` | Resolver hasta 100 identificadores en una solicitud |
+| `GET` | `/api/internal/lectores/?q=...&limite=...` | Buscar estudiantes o docentes por nombre y correo |
 
 Todos requieren una **clave de servicio válida**. No utilizan el token Bearer del usuario para autenticar al consumidor.
 
@@ -178,7 +179,31 @@ Los identificadores duplicados se eliminan y los usuarios encontrados conservan 
 
 **Errores:** `400` si la lista falta, está vacía, contiene IDs inválidos o supera 100 entradas; `403` si falla la autenticación del servicio; `405` ante un método no admitido.
 
-## 5. Códigos HTTP
+## 5. `GET /api/internal/lectores/?q=...&limite=...`
+
+Circulación utiliza esta ruta para ofrecer la selección de lectores en el registro de préstamos. `BuscarLectoresInternoView` valida `q` (texto obligatorio de 1 a 100 caracteres, sin espacios exteriores) y `limite` (entero de 1 a 20, por defecto 10). La búsqueda compara parcialmente `nombre` y `email` y restringe los resultados a los roles `estudiante` y `docente`.
+
+**Respuesta HTTP 200:**
+
+```json
+{
+  "count": 1,
+  "results": [
+    {
+      "usuario_id": 7,
+      "nombre": "Lector de ejemplo",
+      "email": "lector@example.com",
+      "direccion": null,
+      "telefono": null,
+      "rol": {"rol_id": 1, "nombre": "estudiante", "limite_prestamos_activos": 5}
+    }
+  ]
+}
+```
+
+`count` cuenta los registros de la lista limitada `results`, no todos los lectores de la base. La vista devuelve `400` para filtros inválidos, `403` para clave interna incorrecta y `405` para métodos diferentes de GET. El gateway no expone esta ruta interna al navegador; Angular utiliza `/api/prestamos/seleccion/usuarios/` a través de Circulación.
+
+## 6. Códigos HTTP
 
 | Código | Significado |
 |---|---|
@@ -191,7 +216,7 @@ Los identificadores duplicados se eliminan y los usuarios encontrados conservan 
 
 Si Identidad no responde o hay un error de red, los consumidores **no deben suponer que la sesión es válida ni que un usuario cumple los permisos**. Deben rechazar o posponer las operaciones protegidas y gestionar la indisponibilidad de la dependencia.
 
-## 6. Flujo de integración entre microservicios
+## 7. Flujo de integración entre microservicios
 
 1. El frontend realiza login mediante el gateway público y obtiene un token Bearer.
 2. El frontend solicita una operación a Catálogo o Circulación adjuntando `Authorization: Bearer <token>`.
@@ -202,24 +227,15 @@ Si Identidad no responde o hay un error de red, los consumidores **no deben supo
 
 En C06 se implementó el proveedor REST en Identidad; actualmente `ms-catalogo`, `ms-circulacion` y `ms-inventario` consumen `/api/internal/auth/validar/`.
 
-## 7. Dependencia futura: consulta de préstamos activos
+## 8. Comportamiento de Identidad al cambiar un rol a bibliotecario
 
-Desde C05, Identidad prepara un cliente REST hacia Circulación para proteger el cambio de rol a bibliotecario:
+El endpoint público `PATCH /api/usuarios/{usuario_id}/` exige una comprobación adicional cuando el usuario existente cambia a `bibliotecario`. La implementación de `CirculacionPrestamosClient` intenta `GET {CIRCULACION_INTERNAL_URL}/internal/prestamos/activos/?usuario_id=N` y espera una respuesta con el booleano `tiene_prestamos_activos`.
 
-```http
-GET /internal/prestamos/activos/?usuario_id=7
-X-Internal-Service-Key: <clave_configurada_para_circulacion>
-```
+La configuración de `ms-identidad` en `compose.yaml` no establece `CIRCULACION_INTERNAL_URL`, y `ms-circulacion` no registra esa ruta GET. El comportamiento efectivo de ese cambio de rol con la configuración actual es **HTTP 503 y ausencia de cambios persistidos**. Si el cliente remoto reporta préstamos activos, la regla de negocio rechaza la promoción mediante `400`. Se conserva la decisión de seguridad de no promover al usuario cuando no puede determinarse la condición de préstamos.
 
-Respuesta prevista:
+Esta comprobación por usuario es distinta del contrato operativo por **ejemplar** `POST /api/internal/prestamos/activos/consultar/`, que Inventario consume para calcular disponibilidad y controlar transiciones físicas. La creación directa de un usuario con rol bibliotecario y los cambios entre estudiante y docente no ejecutan esa comprobación adicional.
 
-```json
-{"tiene_prestamos_activos": false}
-```
-
-**Este endpoint todavía no está expuesto en `ms-circulacion`.** Aunque `ms-circulacion` ya existe con otros contratos internos, Identidad sigue respondiendo `503` ante un cambio de rol que exija verificar esta condición mientras no se implemente esa ruta específica. No debe reemplazarse por una consulta directa a `db_circulacion`.
-
-## 8. Configuración y límites de exposición
+## 9. Configuración y límites de exposición
 
 | Elemento | Dirección / variable | Uso |
 |---|---|---|
@@ -232,7 +248,7 @@ Respuesta prevista:
 
 La clave de servicio es un secreto de desarrollo aunque su valor sea fijo. No debe incluirse en frontend, ejemplos versionados, capturas ni logs. Para producción se requieren credenciales robustas, HTTPS o una red confiable con controles adicionales, y rotación de credenciales.
 
-## 9. Código relacionado
+## 10. Código relacionado
 
 - Rutas: `backend/ms-identidad/identidad/urls.py`.
 - Permiso interno: `identidad/internal_permissions.py` (`IsInternalService`).
@@ -243,7 +259,7 @@ La clave de servicio es un secreto de desarrollo aunque su valor sea fijo. No de
 - Modelos propios: `identidad/models.py`.
 - Contrato público: [ms_identidad_externa.md](ms_identidad_externa.md).
 
-## 10. Pruebas verificadas
+## 11. Pruebas verificadas
 
 **Pruebas automatizadas:** `backend/ms-identidad/identidad/tests/test_internal.py`.
 
@@ -265,9 +281,8 @@ La ejecución comunicada para C06 reportó **85 pruebas encontradas, 85 aprobada
 | Logout público con ese token | `204` |
 | Nueva validación interna del token revocado | `200`, `valido: false` |
 
-**Pendientes de verificación:** ejecución completa de la colección Postman C06
-y pruebas integrales de consumo real desde los microservicios ya implementados.
+La suite indicada comprueba los contratos en Django; las solicitudes directas por HTTP y las consultas funcionales desde Angular comprueban el recorrido por el gateway en el entorno de desarrollo.
 
-## 11. Criterios de mantenimiento
+## 12. Criterios de mantenimiento
 
 Cuando cambie una ruta, parámetro, estructura JSON, regla de permisos o código HTTP, actualizar este documento y sus pruebas de contrato. Mantener separadas la documentación de API pública y la API interna; ningún consumidor debe compartir tablas de Identidad ni comunicarse con el backend del monolito en tiempo de ejecución.

@@ -61,11 +61,13 @@ Verifica un único `ejemplar_id` (`min_length=1, max_length=1`) para autorizar u
 - **Con préstamo activo registrado (`fecha_devolucion` nula):** `200 OK` con `{"prestamos_activos": [{"ejemplar_id": id, "tiene_prestamo_activo": true}]}`.
 - **Colisión de bloqueo (`ER_LOCK_NOWAIT`, código MySQL `3572`):** `503 Service Unavailable` con `{"detail": "Registro de préstamo en curso."}` cuando un registro de préstamo concurrente retiene el bloqueo de `ControlEjemplar`.
 
+**Semántica real de estas rutas:** ambos contratos reciben `ejemplares_ids` y responden `tiene_prestamo_activo` **por ejemplar físico**. No son una consulta de préstamos activos por `usuario_id`. El comportamiento del cambio de rol en Identidad se documenta en [contratos REST 1.3](contratos_rest_1_3.md#6-comportamiento-del-cambio-de-rol-en-identidad).
+
 ## 3.3 Secuencia de concurrencia distribuida entre Circulación e Inventario
 
 1. **Registro de préstamo (`ms-circulacion`):** dentro de `transaction.atomic()` adquiere `ControlLector` (`select_for_update().get_or_create`) y `ControlEjemplar` (`select_for_update().get_or_create`) en `db_circulacion`. Luego llama a `GET /api/internal/ejemplares/{id}/ficha/?bloquear=1` en `ms-inventario`, donde Inventario ejecuta un bloqueo puntual `Ejemplar.select_for_update()` que espera cualquier `PATCH` en curso y se libera al responder el HTTP GET. Finalmente inserta `Prestamo` con `UNIQUE(ejemplar_activo_id)`.
 2. **Cambio de estado físico (`ms-inventario`):** dentro de `transaction.atomic()` bloquea `Ejemplar` (`select_for_update()`) en `db_inventario` y llama a `POST /api/internal/prestamos/verificar-cambio-estado/` con `nowait=True` sobre `ControlEjemplar`, evitando esperas circulares (deadlocks) frente al `?bloquear=1` de Circulación.
-3. **Limitaciones pendientes:** si aún no existe fila en `ControlEjemplar`, `filter(pk=ids[0])` en `verificar-cambio-estado` no bloquea fila; además, no existen todavía pruebas multihilo reales ejecutadas entre ambos servicios en ejecución.
+3. **Consideración de concurrencia:** si aún no existe fila en `ControlEjemplar`, `filter(pk=ids[0])` en `verificar-cambio-estado` no bloquea fila; además, el control real usa bloqueos en cada base y la respuesta REST entre servicios; una transacción local no bloquea simultáneamente las dos bases.
 
 ---
 
@@ -109,4 +111,4 @@ sequenceDiagram
 - `GET /api/devoluciones/prestamos-activos/` (búsqueda de préstamos activos para devolución)
 - `GET /api/sanciones/` y `GET /api/sanciones/{sancion_id}/` (consulta administrativa de sanciones)
 - `POST /api/sanciones/{sancion_id}/pago/` (registro de pago total)
-- `GET /api/usuarios/{usuario_id}/sanciones/` (sanciones personales; pendiente de enrutamiento en Nginx en la versión actual)
+- `GET /api/usuarios/{usuario_id}/sanciones/` (sanciones por usuario: ruta definida por Circulación, no incluida entre las expresiones públicas del gateway)
