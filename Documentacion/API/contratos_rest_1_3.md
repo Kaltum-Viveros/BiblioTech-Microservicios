@@ -1,8 +1,7 @@
-# 1.3 — Contratos REST entre los microservicios de BiblioTech
+#  Contratos REST entre los microservicios de BiblioTech
 
-**Issue:** [#4 — Definir los contratos de comunicación REST](https://github.com/Kaltum-Viveros/BiblioTech-Microservicios/issues/4)
 **Arquitectura:** cuatro microservicios Django/DRF, API Gateway Nginx y frontend Angular.
-**Criterio documental:** se describen exclusivamente rutas, mensajes, permisos y comportamientos definidos en los servicios; no se establecen endpoints hipotéticos.
+
 
 ## 1. Servicios y propiedad de datos
 
@@ -143,7 +142,6 @@ En el catálogo, Angular envía `titulo`, `autor`, `categoria`, `disponible`, `p
 
 El servicio de Identidad aplica una regla adicional cuando `PATCH /api/usuarios/{usuario_id}/` cambia a un usuario existente al rol `bibliotecario`. Su clase `CirculacionPrestamosClient` intenta un `GET` a `CIRCULACION_INTERNAL_URL + "/internal/prestamos/activos/?usuario_id=N"`, esperando un booleano `tiene_prestamos_activos`. Esa ruta **no figura en las URLs que expone actualmente Circulación** y `compose.yaml` no configura `CIRCULACION_INTERNAL_URL` en Identidad. Por ello, con la configuración del repositorio, ese intento responde al cliente público con `503` y no guarda el cambio de rol ni otros campos enviados en la misma operación.
 
-**Esta regla no es el contrato interno por ejemplar** usado por Inventario (`POST /api/internal/prestamos/activos/consultar/`). Se describen ambas conductas como están programadas; no se atribuye a Circulación una ruta que no registra. Las operaciones de iniciar sesión como bibliotecario, registrar usuarios nuevos o cambiar estudiante a docente son flujos diferentes y no requieren esta consulta específica.
 
 ## 7. Ubicación de especificaciones detalladas
 

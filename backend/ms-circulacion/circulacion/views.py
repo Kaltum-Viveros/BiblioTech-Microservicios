@@ -201,6 +201,26 @@ class PrestamosActivosInternoView(APIView):
         activos = set(Prestamo.objects.filter(ejemplar_id__in=ids, fecha_devolucion__isnull=True).values_list("ejemplar_id", flat=True))
         return Response({"prestamos_activos": [{"ejemplar_id": pk, "tiene_prestamo_activo": pk in activos} for pk in dict.fromkeys(ids)]})
 
+class PrestamosActivosUsuarioInternoView(APIView):
+    """Verifica prestamos vigentes por lector para el cambio de rol en Identidad."""
+
+    authentication_classes = []
+    permission_classes = [IsCirculacionInternalService]
+
+    def get(self, request):
+        parametros = PrestamosActivosUsuarioConsultaSerializer(data=request.query_params)
+        parametros.is_valid(raise_exception=True)
+        existe = Prestamo.objects.filter(
+            usuario_id=parametros.validated_data["usuario_id"],
+            fecha_devolucion__isnull=True,
+        ).exists()
+        return Response({"tiene_prestamos_activos": existe})
+
+
+class PrestamosActivosUsuarioConsultaSerializer(serializers.Serializer):
+    usuario_id = serializers.IntegerField(min_value=1)
+
+
 class BusquedaLectoresSerializer(serializers.Serializer):
     q = serializers.CharField(
         max_length=100,
